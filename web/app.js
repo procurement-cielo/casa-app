@@ -114,11 +114,11 @@ $('ov').onclick = e => { if (e.target === $('ov')) cerrar(); };
 
 let prep = null;                                  // lo último que se pesó, por si la máquina arranca sola
 function empiezaCafe(gramos, solo) {
-  const b = receta().b, antes = b.gr; if (b.gr != null) b.gr = Math.max(0, Math.round((b.gr - gramos) * 10) / 10);
-  S.pend = { t: Date.now(), bag: b.id, oz: oz(), style: S.style, g: gramos, grind: b.ground ? null : b.grind, ratio: b.ratio }; B = S.brew = { t: Date.now(), k: S.size + S.style, oz: oz(), g: gramos, name: b.name, bag: b.id, solo, antes };
-  prep = null; save(); cerrar(); rCafe(); reloj(); suena(tocando); ir('cuadro'); notasDe(b); if (!solo) aprendePip('ini', 25000);
+  const b = receta().b, antes = b.gr, pend = S.pend; if (b.gr != null) b.gr = Math.max(0, Math.round((b.gr - gramos) * 10) / 10);
+  S.pend = { t: Date.now(), bag: b.id, oz: oz(), style: S.style, g: gramos, grind: b.ground ? null : b.grind, ratio: b.ratio }; B = S.brew = { t: Date.now(), k: S.size + S.style, oz: oz(), g: gramos, name: b.name, bag: b.id, solo, antes, pend };
+  prep = null; mol.oyo = 0; save(); cerrar(); rCafe(); reloj(); suena(tocando); ir('cuadro'); notasDe(b); if (!solo) aprendePip('ini', 25000);
 }
-function cancelaCafe() { const b = S.bags.find(x => x.id === B.bag); if (b && B.antes != null) b.gr = B.antes; S.pend = null; B = S.brew = null; save(); rCafe(); reloj(); suena(tocando); toast('Listo, no lo cuento.'); }
+function cancelaCafe() { const b = S.bags.find(x => x.id === B.bag); if (b && B.antes != null) b.gr = B.antes; S.pend = B.pend || null; B = S.brew = null; save(); rCafe(); reloj(); suena(tocando); toast('Listo, no lo cuento.'); }
 /* Cuánto tarda: promedio de los últimos cinco de ese tamaño. Si nunca se hizo, se calcula con los otros del mismo estilo */
 function anotaDur(k, s, solo) { const H = S.durH || (S.durH = {}), l = H[k] || (H[k] = durs()[k] ? [[durs()[k], 0]] : []); if (!solo && l.some(x => x[1])) return; l.push([Math.round(s), solo ? 1 : 0]); if (solo) H[k] = l.filter(x => x[1]); H[k] = H[k].slice(-5); durs()[k] = Math.round(H[k].reduce((a, x) => a + x[0], 0) / H[k].length); }
 function estima(b) { if (b.est) return { s: b.est }; const d = durs()[b.k]; if (d) return { s: d }; const e = b.k.slice(1), P = Object.keys(durs()).filter(k => k.slice(1) === e && durs()[k]).map(k => [e === 'rich' ? SIZES[k[0]].r : SIZES[k[0]].c, durs()[k]]); if (!P.length) return null; P.sort((x, y) => Math.abs(x[0] - b.oz) - Math.abs(y[0] - b.oz)); return { s: Math.round(P[0][1] * (.25 + .75 * b.oz / P[0][0])), mas: true }; }
@@ -151,7 +151,7 @@ function preparar(paso = 1, gramos) {
     $('no').onclick = cerrar;
     $('si').onclick = () => { tick(1); const ms = mol.t / 1000; if (!b.ground && ms > 5 && ms < 90) { S.rates[b.grind] = gramos / ms; if (mol.perf) S.molino = mol.perf; save(); } else if (!b.ground && Math.abs(gramos - r.g) > .25) { S.rates[b.grind] = gramos / r.sec; save(); } preparar(2, gramos); };
   } else {
-    hoja(`<h2>Ahora la Ninja</h2><p style="font-size:20px">Filtro #4, café en la canasta y agua suficiente en el tanque.</p>
+    hoja(`<h2 id="pa2">Ahora la Ninja</h2><p style="font-size:20px">Filtro #4, café en la canasta y agua suficiente en el tanque.</p>
     <div class="row"><div class="x"><p>Estilo</p><b class="num" style="font-size:34px">${STY.find(s => s[0] === S.style)[1]}</b></div><div class="x"><p>Dial</p><b class="num" style="font-size:34px;color:var(--mi)">${oz()} oz</b><p>${esc(r.z.m)}</p></div><div class="x"><p>Antigoteo</p><b class="num" style="font-size:34px">open</b></div></div>
     <p>Presioná START BREW en la máquina.</p><div class="row"><button id="no" class="x">Atrás</button><button id="si" class="go x">Ya está chorreando</button></div>`);
     $('no').onclick = () => preparar(1, gramos);
@@ -945,11 +945,11 @@ function reloj() {
     if (s > 2400) { B = S.brew = null; save(); rCafe(); suena(tocando); return; }   // olvidado: no cuenta como medición
     if (oye && est && !E.mas && s > est * 1.4 + 180) { const c = B; B = S.brew = null; save(); rCafe(); suena(tocando); return anunciaCafe(c); }      // no se oyó el final: se da por hecho, sin anotar el tiempo
     brewN = est ? Math.min(oye ? .97 : 1, s / est) : -1;
-    $('bq').textContent = B.oz + ' oz, ' + fmt(B.g) + ' g'; $('bt').textContent = est ? (s < est ? (E.mas ? 'Faltan más o menos ' : 'Faltan ') + mmss(est - s) : oye ? 'Ya casi' : 'Ya debería estar') : mmss(s) + (oye ? '. Voy aprendiendo cuánto tarda.' : '. Tocá al terminar y aprendo cuánto tarda.'); $('b-fin').textContent = B.solo && s < 45 ? 'No es café' : 'Ya está listo';
+    $('bq').textContent = B.oz + ' oz, ' + fmt(B.g) + ' g'; $('bt').textContent = est ? (s < est ? (E.mas ? 'Faltan más o menos ' : 'Faltan ') + mmss(est - s) : oye ? 'Ya casi' : 'Ya debería estar') : mmss(s) + (oye ? '. Voy aprendiendo cuánto tarda.' : '. Tocá al terminar y aprendo cuánto tarda.'); $('b-no').hidden = !B.solo;
     $('pct').textContent = est ? Math.round(brewN * 100) + '%' : mmss(s); $('pcs').textContent = est ? 'del café' : 'chorreando';
   } else { $('pct').textContent = $('pcs').textContent = ''; }
 }
-$('b-fin').onclick = () => { tick(1); if (B && B.solo && Date.now() - B.t < 45000) return cancelaCafe(); terminaCafe(false); };
+$('b-fin').onclick = () => { tick(1); terminaCafe(false); }; $('b-no').onclick = () => { tick(1); if (B) cancelaCafe(); };
 /* ---------- Oído: el micrófono mueve las líneas. Se analiza aquí mismo; no se graba ni se envía ---------- */
 const oido = { on: false, falla: false, abriendo: false, st: null, an: null, ctx: null, b: new Uint8Array(512), v: new Float32Array(90), bajo: 0, medio: 0, golpe: 0, max: 40, vivo: 0, pausa: false };
 const quiereCafe = () => (S.oreja || pip.lec) && !oido.falla && !oido.pausa && !document.hidden && !!(N && N.oye), quiereOir = () => quiereRitmo() || quiereCafe();
@@ -984,25 +984,30 @@ const saliente = (b, hz, f) => { const i = Math.round(f / hz), an = Math.max(1, 
 const textoPip = q => `${q.length} ${q.length === 1 ? 'pip' : 'pips'} de ${fmt(q.reduce((a, x) => a + x.d, 0) / q.length / 1000, 1)} s`;
 function oyeCocina() {
   if (!pip.an || !oido.on || sonando) return; const b = pip.b, t = performance.now(); pip.an.getFloatFrequencyData(b); const hz = oido.ctx.sampleRate / 2 / b.length; if (!isFinite(b[60])) return;
+  // 0. Fondo de cada frecuencia: un zumbido constante o el puro silencio no son un pitido
+  if (!pip.piso || pip.piso.length !== b.length) { pip.piso = Float32Array.from(b); pip.nace = t; } const pi = pip.piso; for (let i = 20; i < 340; i++) pi[i] += (b[i] - pi[i]) * (b[i] > pi[i] ? .012 : .03); if (t - pip.nace < 1500) return;
   // 1. Cualquier tono limpio: sirve para aprender
   let k = 0, mx = -200; for (let i = Math.round(900 / hz); i < 7000 / hz; i++) if (b[i] > mx) { mx = b[i]; k = i; }
-  const f = k * hz, z = saliente(b, hz, f), hay = mx > -82 && z.s > 22, c = pip.cur;
-  if (hay && c && Math.abs(f - c.f) / c.f < .03) { c.fin = t; c.lv = Math.max(c.lv, mx); c.n++; }
-  else { if (c && (hay || t - c.fin > 75)) { const d = c.fin - c.t + 30; if (c.n > 1 && d >= 50 && d < 2600) pip.seq.push({ f: Math.round(c.f), t: c.t, d: Math.round(d), lv: Math.round(c.lv) }); pip.cur = null; } if (hay && !pip.cur) pip.cur = { f, t, fin: t, lv: mx, n: 1 }; }
-  if (pip.seq.length && !pip.cur) { const u = pip.seq[pip.seq.length - 1]; if (t - u.t - u.d > 1300) { const q = pip.seq; pip.seq = []; if (q.length <= 10) { pip.ult = { t: Date.now(), q }; if (pip.lec) pip.lec(q); } } }
+  const f = k * hz, z = saliente(b, hz, f), so = mx - Math.max(pi[k - 1], pi[k], pi[k + 1]), hay = mx > -78 && z.s > 22 && so > 16, c = pip.cur;
+  if (hay && c && Math.abs(f - c.f) / c.f < .03) { c.fin = t; c.lv = Math.max(c.lv, mx); c.so = Math.max(c.so, so); c.n++; }
+  else { if (c && (hay || t - c.fin > 75)) { const d = c.fin - c.t + 30; if (c.n > 2 && c.n * 30 > d * .55 && d >= 60 && d < 2600) pip.seq.push({ f: Math.round(c.f), t: c.t, d: Math.round(d), lv: Math.round(c.lv), so: Math.round(c.so) }); pip.cur = null; } if (hay && !pip.cur) pip.cur = { f, t, fin: t, lv: mx, so, n: 1 }; }
+  if (pip.seq.length && !pip.cur) { const u = pip.seq[pip.seq.length - 1]; if (t - u.t - u.d > 1300) { const q = pip.seq; pip.seq = []; if (q.length <= 10) { pip.oidos = [...(pip.oidos || []), { t: Date.now(), q }].slice(-20); if (pip.lec) pip.lec(q); } } }
   // 2. Los que ya conoce: sigue solo su frecuencia, y así los distingue aunque haya música
   if (S.nin && S.oreja && !pip.lec) for (const cual of ['ini', 'fin']) { const T = S.nin[cual]; if (T) sigue(cual, T, b, hz, t); }
   molino(b, hz, t);
 }
 function sigue(cual, T, b, hz, t) {
   const F = pip.fil[cual] || (pip.fil[cual] = { L: [], on: {}, ya: 0 }), fs = [...new Set(T.map(x => x.f))].filter((x, i, a) => a.findIndex(y => Math.abs(y - x) / x < .03) === i);
-  for (const f of fs) { const s = saliente(b, hz, f), on = s.s > 13 && s.p > Math.min(...T.map(x => x.lv)) - 22, o = F.on[f]; if (on) { if (o) o.fin = t; else F.on[f] = { t, fin: t }; } else if (o && t - o.fin > 75) { F.L.push({ f, t: o.t, d: o.fin - o.t + 30, fin: o.fin }); F.on[f] = null; } }
+  for (const f of fs) { const s = saliente(b, hz, f), i = Math.round(f / hz), on = s.s > 13 && s.p > Math.min(...T.map(x => x.lv)) - 12 && s.p > -80 && s.p > Math.max(pip.piso[i - 1], pip.piso[i], pip.piso[i + 1]) + Math.max(11, Math.min(...T.map(x => x.so || 0)) - 13), o = F.on[f]; if (on) { if (o) { o.fin = t; o.n++; o.lv = Math.max(o.lv, s.p); } else F.on[f] = { t, fin: t, lv: s.p, n: 1 }; } else if (o && t - o.fin > 75) { if (o.n > 1 && o.n * 30 > (o.fin - o.t) * .55) F.L.push({ f, t: o.t, d: o.fin - o.t + 30, fin: o.fin, lv: o.lv }); F.on[f] = null; } }
   F.L = F.L.filter(x => t - x.fin < 15000); if (!F.L.length || Object.values(F.on).some(Boolean)) return; F.L.sort((x, y) => x.t - y.t); const u = F.L[F.L.length - 1], hue = T.slice(1).map((x, i) => x.t - T[i].t - T[i].d), corte = Math.max(900, ...hue.map(x => x * 1.5)); if (t - u.fin < corte || F.ya === u.t) return; F.ya = u.t;
   const g = [u]; for (let i = F.L.length - 2; i >= 0 && g[0].t - F.L[i].fin < corte; i--) g.unshift(F.L[i]); if (g.length !== T.length) return;
-  const va = g.every((x, i) => Math.abs(x.d - T[i].d) <= Math.max(90, T[i].d * .35) && Math.abs(x.f - T[i].f) / T[i].f < .035 && (!i || Math.abs(x.t - g[i - 1].fin - hue[i - 1]) <= Math.max(130, hue[i - 1] * .35))); if (va) oyoNinja(cual, Date.now() - (t - g[0].t));
+  const va = g.every((x, i) => Math.abs(x.d - T[i].d) <= Math.max(75, T[i].d * .28) && x.d > T[i].d * .55 && Math.abs(x.lv - T[i].lv) < 13 && Math.abs(x.f - T[i].f) / T[i].f < .035 && (!i || Math.abs(x.t - g[i - 1].fin - hue[i - 1]) <= Math.max(130, hue[i - 1] * .35))); if (va) oyoNinja(cual, Date.now() - (t - g[0].t));
 }
+/* Un pitido suelto se parece a muchas cosas: solo cuenta como inicio si hace poco sonó el molino o prepararon la receta */
+const hayCafe = () => !!$('mo-l') || (prep && Date.now() - prep.t < 15 * 60000) || Date.now() - (mol.oyo || 0) < 15 * 60000;
 function oyoNinja(cual, cuando) {
-  if (cual === 'ini') { if (B) { if (B.solo && Date.now() - B.t < 45000) { B.t = cuando; save(); reloj(); return; } } else if (!$('listo').classList.contains('on') || Date.now() - cuando > 0) { const p = prep && Date.now() - prep.t < 15 * 60000 ? prep.g : Math.round(receta().g * 10) / 10; if ($('ov').classList.contains('on') && !$('mo-l') && !$('nj')) return; $('listo').classList.remove('on'); empiezaCafe(p, true); B.t = cuando; ult = Date.now(); save(); toast('Escuché la Ninja. ¡Empezó el café!'); return; } }
+  if (cual === 'ini' && !B && !hayCafe()) return;
+  if (cual === 'ini') { if (B) { if (B.solo && Date.now() - B.t < 45000) { B.t = cuando; save(); reloj(); return; } } else if (!$('listo').classList.contains('on') || Date.now() - cuando > 0) { const p = prep && Date.now() - prep.t < 15 * 60000 ? prep.g : Math.round(receta().g * 10) / 10; if ($('ov').classList.contains('on') && !$('mo-l') && !$('pa2')) return; $('listo').classList.remove('on'); empiezaCafe(p, true); B.t = cuando; ult = Date.now(); save(); toast('Escuché la Ninja. ¡Empezó el café!'); return; } }
   if (cual === 'fin' || (S.nin.fin && iguales(S.nin.ini, S.nin.fin))) { if (!B) return; const e = estima(B), s = (Date.now() - B.t) / 1000; if (s < Math.max(60, e ? e.s * .45 : 0)) return; terminaCafe(true); }
 }
 const iguales = (a, b) => !!a && !!b && a.length === b.length && a.every((x, i) => Math.abs(x.f - b[i].f) / x.f < .035 && Math.abs(x.d - b[i].d) < 100);
@@ -1010,21 +1015,22 @@ const iguales = (a, b) => !!a && !!b && a.length === b.length && a.every((x, i) 
 function molino(b, hz, t) {
   const v = []; for (let i = 0; i < 24; i++) { const a = Math.round(300 * Math.pow(26, i / 24) / hz), e = Math.max(a + 2, Math.round(300 * Math.pow(26, (i + 1) / 24) / hz)); let s = 0; for (let j = a; j < e; j++) s += b[j]; v.push(s / (e - a)); }
   const lv = v.reduce((a, x) => a + x, 0) / 24, hoja1 = !!$('mo-l'), P = S.molino, d = mol.ta ? Math.min(200, t - mol.ta) : 0; mol.ta = t; mol.sv = mol.sv ? mol.sv.map((x, i) => x + (v[i] - x) * .08) : v; mol.slv = mol.slv == null ? lv : mol.slv + (lv - mol.slv) * .15; mol.min = Math.min(mol.min == null ? lv : mol.min + .004, mol.slv);
+  mol.va = (mol.va || 0) + (Math.abs(lv - mol.slv) - (mol.va || 0)) * .03;
   const parecido = P ? cosV(mol.sv, P.v) : 0, fuerte = mol.slv > mol.min + 14 && mol.slv > -88 && (!P || mol.slv > P.lv - 12);
   if (fuerte) { mol.on += d; mol.off = 0; } else { mol.off = (mol.off || 0) + d; if (mol.off > 500) mol.on = 0; }
-  if (hoja1) { if (fuerte && mol.on > 600) { if (!mol.t) mol.t = mol.on; else mol.t += d; if (mol.on > 2500 && lv > mol.slv - 2) mol.perf = { v: mol.sv.map(x => Math.round(x * 10) / 10), lv: Math.round(mol.slv) }; } const s = mol.t / 1000; if (s > .5) { ult = Date.now(); const x = `Oigo el molino: ${fmt(s)} s` + (s >= mol.meta - .3 ? '. ¡Ya está!' : ` de ${mol.meta}`); if ($('mo-l').textContent !== x) $('mo-l').textContent = x; if (s >= mol.meta - .3 && !mol.alto) { mol.alto = 1; vibra(1); } } }
-  else if (P && S.oreja && fuerte && parecido > .93 && mol.on > 2500 && !B && !$('ov').classList.contains('on') && !receta().b.ground && Date.now() - mol.abre > 180000) { const ya = mol.on; mol.abre = Date.now(); ult = Date.now(); ir('cafe'); preparar(1); mol.t = ya; toast('Escuché el molino.'); }
+  if (hoja1) { if (fuerte && mol.on > 600) { if (!mol.t) mol.t = mol.on; else mol.t += d; if (mol.on > 2500 && lv > mol.slv - 2) mol.perf = { v: mol.sv.map(x => Math.round(x * 10) / 10), lv: Math.round(mol.slv), va: Math.round(mol.va * 10) / 10 }; if (mol.t > 5000) mol.oyo = Date.now(); } const s = mol.t / 1000; if (s > .5) { ult = Date.now(); const x = `Oigo el molino: ${fmt(s)} s` + (s >= mol.meta - .3 ? '. ¡Ya está!' : ` de ${mol.meta}`); if ($('mo-l').textContent !== x) $('mo-l').textContent = x; if (s >= mol.meta - .3 && !mol.alto) { mol.alto = 1; vibra(1); } } }
+  else if (P && S.oreja && fuerte && parecido > Math.min(.985, .95 + .012 * (P.x || 0)) && mol.va < Math.max(2.4, (P.va || 0) * 1.5) && mol.slv > P.lv - 8 && mol.on > 3500 && !B && !$('ov').classList.contains('on') && !receta().b.ground && Date.now() - mol.abre > 180000) { const ya = mol.on; mol.abre = Date.now(); ult = Date.now(); ir('cafe'); preparar(1); mol.t = ya; $('no').onclick = () => { P.x = (P.x || 0) + 1; save(); mol.oyo = 0; cerrar(); }; toast('Escuché el molino.'); }
 }
 const cosV = (a, b) => { const c = x => { const m = x.reduce((p, q) => p + q, 0) / x.length; return x.map(y => y - m); }, p = c(a), q = c(b); let s = 0, x = 0, y = 0; p.forEach((z, i) => { s += z * q[i]; x += z * z; y += q[i] * q[i]; }); return s / (Math.sqrt(x * y) || 1); };
 /* Aprender solo: si tocaron el botón justo después de un sonido, pregunta una vez si era la Ninja */
 function aprendePip(cual, ms) {
-  if (demo || !S.oreja || (S.nin && S.nin[cual])) return; const u = pip.ult; if (!u || Date.now() - u.t > ms) return; const n = cual === 'ini' ? 'empezar' : 'terminar';
+  if (demo || !S.oreja || (S.nin && S.nin[cual])) return; const fz = q => Math.min(...q.map(x => x.so)) + (S.nin && Object.values(S.nin).some(T => T && Math.abs(T[0].f - q[0].f) / q[0].f < .03) ? 12 : 0), u = (pip.oidos || []).filter(x => Date.now() - x.t < ms && Math.min(...x.q.map(y => y.so)) >= 20).sort((x, y) => fz(y.q) - fz(x.q))[0]; if (!u) return;      // el más claro, no el último const n = cual === 'ini' ? 'empezar' : 'terminar';
   setTimeout(() => { if ($('ov').classList.contains('on')) return; hoja(`<h2>Escuché ${textoPip(u.q)}</h2><p style="font-size:21px">¿Era la Ninja al ${n}? Si es así, la próxima vez lo hago solo.</p><div class="row"><button id="no" class="x">No era</button><button id="si" class="go x">Sí, era la Ninja</button></div>`); $('no').onclick = cerrar; $('si').onclick = () => { tick(1); guardaPip(cual, u.q); cerrar(); toast('Aprendido.'); }; }, cual === 'fin' ? 200 : 1800);
 }
-function guardaPip(cual, q) { (S.nin || (S.nin = {}))[cual] = q.map(x => ({ f: x.f, t: Math.round(x.t - q[0].t), d: x.d, lv: x.lv })); pip.fil = {}; save(); }
+function guardaPip(cual, q) { (S.nin || (S.nin = {}))[cual] = q.map(x => ({ f: x.f, t: Math.round(x.t - q[0].t), d: x.d, lv: x.lv, so: x.so })); pip.fil = {}; save(); }
 function sonidos() {
   const N1 = S.nin || {}, e = x => x ? textoPip(x) : 'todavía no lo conoce'; pip.lec = null;
-  hoja(`<h2 id="nj">Sonidos de la cocina</h2><p>Casa escucha la cafetera y el molino con el micrófono de la tablet. No graba ni manda nada afuera.</p><div class="row"><button id="nj-o" class="x" aria-pressed="${S.oreja}">Escuchar: ${S.oreja ? 'sí' : 'no'}</button></div>
+  hoja(`<h2 id="nj">Sonidos de la cocina</h2><p>Casa escucha la cafetera y el molino con el micrófono de la tablet. No graba ni manda nada afuera. El pitido de inicio solo cuenta si antes molieron o tocaron Preparar.</p><div class="row"><button id="nj-o" class="x" aria-pressed="${S.oreja}">Escuchar: ${S.oreja ? 'sí' : 'no'}</button></div>
   <div class="li"><button id="nj-i">Empieza el café<br><small>${e(N1.ini)}</small></button>${N1.ini ? '<button data-b="ini">Olvidar</button>' : ''}</div><div class="li"><button id="nj-f">Café listo<br><small>${e(N1.fin)}</small></button>${N1.fin ? '<button data-b="fin">Olvidar</button>' : ''}</div><div class="li"><button disabled>Molino<br><small>${S.molino ? 'ya lo conoce' : 'lo aprende solo la próxima vez que muelan'}</small></button>${S.molino ? '<button data-b="mol">Olvidar</button>' : ''}</div><button id="no" class="go">Listo</button>`);
   $('no').onclick = cerrar; $('nj-o').onclick = () => { S.oreja = !S.oreja; tick(1); save(); atiende(); sonidos(); }; $('nj-i').onclick = () => ensena('ini'); $('nj-f').onclick = () => ensena('fin');
   $('hoja').querySelectorAll('[data-b]').forEach(b => b.onclick = () => { tick(1); if (b.dataset.b === 'mol') S.molino = null; else delete S.nin[b.dataset.b]; pip.fil = {}; save(); sonidos(); });
@@ -1034,6 +1040,7 @@ function ensena(cual) {
   let q = null; onClose = () => { pip.lec = null; }; pip.lec = x => { q = x; ult = Date.now(); if ($('nj-t')) { $('nj-t').textContent = 'Escuché ' + textoPip(x) + '.'; $('si').hidden = false; } }; oido.falla = false; atiende();
   $('no').onclick = () => { cerrar(); sonidos(); }; $('si').onclick = () => { tick(1); guardaPip(cual, q); cerrar(); sonidos(); toast('Aprendido.'); };
 }
+if (S.nin && S.nin.ini && S.nin.ini[0].so == null) { delete S.nin.ini; save(); }      // lo aprendido antes de la versión 18 podía ser el zumbido de fondo
 setInterval(oyeCocina, 30);
 
 const cv = $('cv'), cx = cv.getContext('2d'), quieto = matchMedia('(prefers-reduced-motion:reduce)').matches; let lastD = 0, punto = .775;
