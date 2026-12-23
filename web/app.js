@@ -18,7 +18,7 @@ const STY = [['classic', 'Classic'], ['rich', 'Rich'], ['ice', 'Over Ice']];
 const ML = 29.5735;
 
 const base = {
-  size: 4, style: 'classic', bag: 'b1', pend: null, log: [], ip: '', timers: [], lugar: null, no: '', pedidos: [], vis: false, cel: null, sound: true, autoId: true, ritmo: true, oreja: true, frase: true, desp: 1, vib: 2, idle: 3,
+  size: 4, style: 'classic', bag: 'b1', pend: null, log: [], ip: '', timers: [], lugar: null, no: '', pedidos: [], vis: false, cel: null, sound: true, autoId: true, ritmo: true, oreja: true, frase: true, desp: 0, vib: 2, idle: 3,
   rates: { 24: 34.6 / 22 },                 // medido el 23 dic 2026: 22 s = 34,6 g
   bags: [
     { id: 'b1', name: 'La Cumbre Tarrazú', info: 'Red honey, Finca La Esmeralda', roast: 'medio', ground: false, ratio: 15.4, grind: 24 },
@@ -37,6 +37,7 @@ if (!S.limpio) {                                  // una sola vez: la versión 1
   Object.keys(S.durH || {}).forEach(k => { S.durH[k] = S.durH[k].slice(0, 1); (S.dur || (S.dur = {}))[k] = S.durH[k][0][0]; });
   try { localStorage.setItem('casa1', JSON.stringify(S)); } catch (e) { }
 }
+if (S.limpio < 2) { S.limpio = 2; S.desp = 0; }      // el primer método volvía a poner la música: apagado hasta probar el nuevo
 let B = S.brew || null;
 const bag = () => S.bags.find(b => b.id === S.bag) || S.bags[0];
 
@@ -384,6 +385,7 @@ async function aSpotify() {
 async function reanuda() {                     // pausa normal, y si la sesión ya se cortó, lo mismo que el botón Play del WiiM
   if (reanudando) return; reanudando = true;
   try {
+    if (S.spP && M.mode !== 31) { toast('Retomando Spotify…'); try { if (spC()) { const d = await spDonde() || await spDespierta(true); if (d) { await spApi('/me/player/play?device_id=' + d.e.id, { method: 'PUT' }, 0, d.c); $('toast').hidden = true; setTimeout(poll, 1200); setTimeout(poll, 3000); return; } } } catch (e) { } return sinSpotify(); }
     for (const c of ['onepause', 'resume', 'play']) {
       await wi('setPlayerCmd:' + c); for (let i = 0; i < 5; i++) { await pausa(i ? 700 : 500); if (JSON.parse(await wi('getPlayerStatus')).status === 'play') { poll(); return; } }
       if (c === 'onepause') toast('Retomando Spotify…');
@@ -391,18 +393,27 @@ async function reanuda() {                     // pausa normal, y si la sesión 
     sinSpotify();
   } catch (e) { toast('El WiiM no respondió.'); } finally { reanudando = false; }
 }
-/* Los Kanto se duermen a los 15 minutos sin señal. Cada 9 sin música, el WiiM toca un aviso muy agudo que casi nadie oye. No tiene graves: el subwoofer no se entera */
-const TONOS = 'https://procurement.cielorotocr.com/casa-app/celular/'; let ultSon = Date.now();
-const toca = f => wi('setPlayerCmd:playPromptUrl:' + TONOS + f + '.wav');
+/* Los Kanto se duermen a los 15 minutos sin señal. Cada 9 sin música, el WiiM toca un tono muy agudo que casi nadie oye y sin graves.
+   Con Spotify en pausa, playPromptUrl no sirve: retoma la música. Por eso se toca como archivo y se detiene; al darle play, Casa retoma Spotify por su cuenta */
+const TONOS = 'https://procurement.cielorotocr.com/casa-app/celular/'; let ultSon = Date.now(), tonoH = 0, tonoYa = false;
+async function toca(f, ms) {
+  if (tonoYa) return; tonoYa = true; try {
+    const p = JSON.parse(await wi('getPlayerStatus')); if (p.status === 'play' || p.status === 'loading') throw new Error('Está sonando música.'); if (+p.mode === 40) throw new Error('Está en vinilo.');
+    if (+p.mode === 31) { S.spP = 1; save(); } tonoH = Date.now() + ms + 5000; const x = String(await wi('setPlayerCmd:play:' + TONOS + f + '.wav')); await pausa(ms); await wi('setPlayerCmd:stop').catch(() => pausa(600).then(() => wi('setPlayerCmd:stop'))); tonoH = Date.now() + 1500; return x;
+  } finally { tonoYa = false; }
+}
 async function despiertos() {
-  if (demo || !S.desp || !M.on || M.st === 'play' || M.st === 'loading') { if (M.st === 'play') ultSon = Date.now(); return; } if (!enRed() || Date.now() - ultSon < 9 * 60000) return; ultSon = Date.now();
-  let r = ''; try { r = String(await toca(S.desp === 2 ? 'suave' : 'despierta')); } catch (e) { r = 'sin respuesta'; } S.despR = { t: Date.now(), r: r.slice(0, 40) }; save();
+  if (M.st === 'play' || M.st === 'loading') { ultSon = Date.now(); return; } if (demo || !S.desp || !M.on || !enRed() || reanudando || spYa || Date.now() - ultSon < 9 * 60000) return; ultSon = Date.now();
+  let r = ''; try { r = String(await toca(S.desp === 2 ? 'suave' : 'despierta', 6500)); } catch (e) { r = e.message || 'sin respuesta'; } S.despR = { t: Date.now(), r: r.slice(0, 40) }; save();
 }
 function parlantes() {
-  const R = S.despR; hoja(`<h2>Parlantes despiertos</h2><p>Si no hay música, cada 9 minutos el WiiM manda un sonidito para que los parlantes no se duerman. No tiene graves, así que no mueve el subwoofer.</p><div class="row">${['No', 'Inaudible', 'Suave'].map((x, i) => `<button class="x" data-d="${i}" aria-pressed="${S.desp === i}">${x}</button>`).join('')}</div>
-  <p style="color:var(--gr)">Inaudible es un tono muy agudo. Si aun así se duermen, prueben Suave: una nota muy bajita que apenas se oye.${R ? ` Último envío: ${new Date(R.t).toLocaleTimeString('es-CR', { hour: 'numeric', minute: '2-digit' })}, respuesta "${esc(R.r)}".` : ''}</p><button id="pa-p">Probar con un sonido que sí se oye</button><button id="no" class="go">Listo</button>`);
+  const R = S.despR; hoja(`<h2>Parlantes despiertos</h2><p>Si no hay música, cada 9 minutos el WiiM toca un sonidito para que los parlantes no se duerman. No tiene graves, así que no mueve el subwoofer.</p>${S.desp ? `<div class="row">${['No', 'Inaudible', 'Suave'].map((x, i) => `<button class="x" data-d="${i}" aria-pressed="${S.desp === i}">${x}</button>`).join('')}</div>
+  <p style="color:var(--gr)">Si con Inaudible se duermen igual, prueben Suave: una nota muy bajita que apenas se oye.${R ? ` Último: ${new Date(R.t).toLocaleTimeString('es-CR', { hour: 'numeric', minute: '2-digit' })}, "${esc(R.r)}".` : ''}</p><button id="pa-p">Probar otra vez</button>` : '<p style="font-size:21px">Primero hay que probarlo. Pongan la música en pausa y toquen el botón: tienen que oírse dos notas, sin que vuelva la música.</p><button id="pa-p" class="go">Probar</button>'}<button id="no">Cerrar</button>`);
   $('no').onclick = cerrar; $('hoja').querySelectorAll('[data-d]').forEach(b => b.onclick = () => { S.desp = +b.dataset.d; tick(1); save(); parlantes(); });
-  $('pa-p').onclick = async () => { tick(1); if (demo) return; if (!enRed()) return toast('Con el vinilo puesto no se puede. Pasen a Spotify y Wi-Fi.'); try { const r = String(await toca('prueba')); toast(/unknown|fail/i.test(r) ? 'El WiiM no aceptó el sonido.' : 'Enviado. ¿Sonaron dos notas?'); } catch (e) { toast('El WiiM no respondió.'); } };
+  $('pa-p').onclick = async () => {
+    tick(1); if (demo) return; $('pa-p').disabled = true; $('pa-p').textContent = 'Sonando…'; try { await toca('prueba', 3500); } catch (e) { toast(e.message === 'Está sonando música.' ? 'Pongan la música en pausa primero.' : e.message === 'Está en vinilo.' ? 'Pasen primero a Spotify y Wi-Fi.' : 'El WiiM no respondió.'); return parlantes(); }
+    hoja('<h2>¿Se oyeron dos notas?</h2><div class="row"><button id="pa-n" class="x">No, o volvió la música</button><button id="pa-s" class="go x">Sí, dos notas</button></div>'); $('pa-n').onclick = () => { tick(1); S.desp = 0; save(); cerrar(); toast('Queda apagado.'); }; $('pa-s').onclick = () => { tick(1); S.desp = S.desp || 1; ultSon = Date.now(); save(); parlantes(); };
+  };
 }
 async function traePresets() { try { presets = (JSON.parse(await wi('getPresetInfo')).preset_list || []).slice(0, 12); rBar(); rMus(); } catch (e) { } }
 async function sinSpotify() {
@@ -429,9 +440,9 @@ async function poll() {
   if (demo || !S.ip || polling) return rMus(); polling = true;
   try {
     const p = JSON.parse(await wi('getPlayerStatus')), was = M.mode; fail = 0;
-    M.on = true; M.st = p.status === 'none' ? 'stop' : p.status; M.mode = +p.mode; M.vol = +p.vol; M.mute = p.mute === '1' || p.mute === 1; M.pos = +p.curpos || 0; M.p0 = M.pos; M.at0 = Date.now(); M.len = +p.totlen || 0;
+    M.on = true; M.st = Date.now() < tonoH ? 'pause' : p.status === 'none' ? 'stop' : p.status; M.mode = +p.mode; if (S.spP && (M.mode === 31 || (M.st === 'play' && M.mode !== 31))) { delete S.spP; save(); } M.vol = +p.vol; M.mute = p.mute === '1' || p.mute === 1; M.pos = +p.curpos || 0; M.p0 = M.pos; M.at0 = Date.now(); M.len = +p.totlen || 0;
     if (M.mode === 40 && was !== 40) { V = proximo; proximo = null; lastListen = 0; misses = 0; lado = { t0: Date.now(), fin: false }; }
-    if (!vinilo()) { try { const o = JSON.parse(await wi('getMetaInfo')).metaData || {}, m = {}; Object.keys(o).forEach(k => m[k.trim()] = o[k]); M.title = un(m.title); M.artist = un(m.artist); M.album = un(m.album); M.art = un(m.albumArtURI); } catch (e) { } }
+    if (!vinilo() && !S.spP) { try { const o = JSON.parse(await wi('getMetaInfo')).metaData || {}, m = {}; Object.keys(o).forEach(k => m[k.trim()] = o[k]); M.title = un(m.title); M.artist = un(m.artist); M.album = un(m.album); M.art = un(m.albumArtURI); } catch (e) { } }
     if (!presets.length && !poll.p) { poll.p = 1; try { presets = (JSON.parse(await wi('getPresetInfo')).preset_list || []).slice(0, 12); rBar(); } catch (e) { } }
     // Vinilo: escucha al inicio, cuando no sabe qué sigue, y confirma cada 10 min; tras 3 fallos seguidos, solo a pedido
     if (vinilo() && S.autoId && N.hasKey('audd') && !lado.fin && misses < 3 && M.st === 'play' && Date.now() - lastListen > (!V || !V.at ? 45000 : V.pide ? 12000 : 600000)) escuchar(false);
@@ -816,8 +827,8 @@ async function spEquipo(c = spC()) {              // encuentra el WiiM entre los
 /* Spotify olvida los equipos sin uso y el WiiM recuerda una sola cuenta, la última. Primero la elegida; después, las otras */
 async function spDonde() { const yo = spC(); for (const c of [yo, ...sp().cu.filter(x => x !== yo)]) { try { const e = await spEquipo(c); if (e) return { c, e }; } catch (x) { if (c === yo) throw x; } } return null; }
 const favSp = () => presets.find(p => /spotify/i.test((p.source || '') + ' ' + (p.url || '')));
-async function spDespierta() {                    // un favorito de Spotify guardado en el WiiM vuelve a abrir la sesión; en silencio, porque enseguida suena lo elegido
-  let d = null; try { await wi('setPlayerCmd:play'); } catch (x) { } await pausa(2500); if (d = await spDonde()) return d;
+async function spDespierta(sin) {                    // un favorito de Spotify guardado en el WiiM vuelve a abrir la sesión; en silencio, porque enseguida suena lo elegido
+  let d = null; if (!sin) { try { await wi('setPlayerCmd:play'); } catch (x) { } await pausa(2500); if (d = await spDonde()) return d; }
   await traePresets(); const f = favSp(); if (!f) return null; const mudo = M.mute;
   try { if (!mudo) await wi('setPlayerCmd:mute:1'); await wi('MCUKeyShortClick:' + f.number); for (let i = 0; i < 5 && !d; i++) { await pausa(2000); d = await spDonde(); } } catch (x) { } finally { if (!mudo) for (let i = 0; i < 3; i++) try { await wi('setPlayerCmd:mute:0'); break; } catch (x) { await pausa(700); } }
   return d;
@@ -944,7 +955,7 @@ function ajustes() {
   const chk = (id, t, v) => `<button id="${id}" aria-pressed="${v}" class="x">${t}: ${v ? 'sí' : 'no'}</button>`;
   hoja(`<h2>Ajustes</h2>${N ? `<label>Dirección del WiiM<input id="s-ip" inputmode="decimal" placeholder="192.168.0.20" value="${esc(S.ip)}"></label><div class="row"><button id="s-b" class="x">Buscar WiiM</button><button id="k1" class="x">Clave de Claude: ${N.hasKey('claude') ? 'puesta' : 'falta'}</button><button id="k2" class="x">Clave de AudD: ${N.hasKey('audd') ? 'puesta' : 'falta'}</button></div>` : '<p>La conexión al WiiM, las claves y el Wi-Fi se ponen en la app de la tablet.</p>'}
   ${N ? `<div class="row"><label class="x">Otra red para el QR<input id="s-w" placeholder="${window.WIFI ? 'Usando el QR que ya tiene la app' : ''}" autocomplete="off" value="${esc(S.wifi ? S.wifi.n : '')}"></label><label class="x">Contraseña de la red<input id="s-p" type="password" autocomplete="off" value="${esc(S.wifi ? S.wifi.p : '')}"></label></div>` : ''}
-  <div class="row">${chk('s-s', 'Clic al girar', S.sound)}${!N || N.hasVib() ? `<button id="s-vb" class="x">Vibración: ${(VIB[S.vib] || VIB[2])[0]}</button>` : ''}${N ? chk('s-a', 'Reconocer vinilos solo', S.autoId) : ''}${N && N.oye ? chk('s-r', 'Líneas al ritmo', S.ritmo) + chk('s-fr', 'Letra bajo la carátula', S.frase) + '<button id="s-de" class="x">Parlantes despiertos</button><button id="s-so" class="x">Sonidos de la cocina</button>' : ''}<button id="s-i" class="x">Volver al cuadro: ${S.idle} min</button></div>
+  <div class="row">${chk('s-s', 'Clic al girar', S.sound)}${!N || N.hasVib() ? `<button id="s-vb" class="x">Vibración: ${(VIB[S.vib] || VIB[2])[0]}</button>` : ''}${N ? chk('s-a', 'Reconocer vinilos solo', S.autoId) : ''}${chk('s-fr', 'Letra bajo la carátula', S.frase)}<button id="s-de" class="x">Parlantes despiertos</button>${N && N.oye ? chk('s-r', 'Líneas al ritmo', S.ritmo) + '<button id="s-so" class="x">Sonidos de la cocina</button>' : ''}<button id="s-i" class="x">Volver al cuadro: ${S.idle} min</button></div>
   <div class="row"><label class="x">Lugar para el clima${climaE ? ' (' + climaE + ')' : ''}<input id="s-l" maxlength="60" placeholder="Ej.: Escazú" value="${esc(S.lugar ? S.lugar.n : '')}"></label><label class="x">Lo que no comemos (para las recetas)<input id="s-no" maxlength="120" value="${esc(S.no)}"></label></div>
   ${N ? `<p>${N.hasVib() ? 'Esta tablet tiene motor de vibración.' : 'Esta tablet no tiene motor de vibración: el clic lo reemplaza.'}</p>` : ''}${N && N.version ? `<button id="s-v">Versión ${N.version()}. Buscar actualización</button>` : ''}<button id="no" class="go">Listo</button>`);
   if ($('s-v')) $('s-v').onclick = async () => { leer(); toast('Buscando…'); try { const r = await call('actualizar'); if (hayNueva || /lista/.test(r)) { toast('Instalando la versión nueva…'); hayNueva = false; save(); await pausa(700); return N.aplicar(); } toast(r); } catch (e) { toast(e.message); } };
