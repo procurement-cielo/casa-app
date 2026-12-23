@@ -51,7 +51,7 @@ async function mandaCopia(d) {
   $('c-op').hidden = true; dice('Mandando la copia a la tablet…'); try { const x = await cifra(d), p = []; for (let i = 0; i < x.length; i += 2400000) p.push(x.slice(i, i + 2400000)); await nube('rest', 'PUT', { n: p.length, p }); await manda({ q: 'restaura' }); dice('Listo. Confirmen en la tablet.'); }
   catch (e) { dice('No se pudo mandar. Prueben de nuevo.'); }
 }
-$('gm').onclick = async () => { const g = $('gk').value.trim(); if (!/^[\w.-]{30,120}$/.test(g)) return est('Esa clave no parece completa.'); try { await manda({ q: 'clave', g }); $('gk').value = ''; est('Clave enviada a la tablet.'); } catch (e) { est(e.message); } scrollTo(0, 0); };
+[['gk', 'gm', 'g'], ['yk', 'ym', 'y']].forEach(([i, b, c]) => $(b).onclick = async () => { const g = $(i).value.trim(); if (!/^[\w.-]{30,120}$/.test(g)) return est('Esa clave no parece completa.'); try { await manda({ q: 'clave', [c]: g }); $(i).value = ''; est('Clave enviada a la tablet.'); } catch (e) { est(e.message); } scrollTo(0, 0); });
 $('c-h').onclick = pideCopia; $('c-r').onclick = () => $('c-op').hidden = !$('c-op').hidden; $('c-u').onclick = () => copia ? mandaCopia(copia) : dice('Este celular todavía no tiene una copia.'); $('c-a').onclick = () => $('c-f').click();
 $('c-f').onchange = async () => { const f = $('c-f').files[0]; $('c-f').value = ''; if (!f) return; try { const d = JSON.parse(await f.text()); if (d.casa !== 1) throw 0; mandaCopia(d); } catch (e) { dice('Ese archivo no es una copia de Casa.'); } };
 $('c-g').onclick = () => { const a = document.createElement('a'), u = URL.createObjectURL(new Blob([JSON.stringify(copia)], { type: 'application/json' })); a.href = u; a.download = `Casa copia ${new Date(copia.t).toLocaleDateString('sv')}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(u), 20000); };
@@ -60,10 +60,17 @@ $('m-t').onclick = () => modo(false); $('m-d').onclick = () => modo(true);
 const x = $('cv').getContext('2d'); let a = null, T = [], t0 = 0; x.lineCap = x.lineJoin = 'round'; x.strokeStyle = '#ecd08e'; x.lineWidth = 7;
 const at = e => { const r = $('cv').getBoundingClientRect(); return [(e.clientX - r.left) * 720 / r.width, (e.clientY - r.top) * 405 / r.height]; }, raya = b => { const k = T[T.length - 1], x1 = Math.round(b[0]), y1 = Math.round(b[1]), n = k.length; if (!n || Math.abs(k[n - 3] - x1) + Math.abs(k[n - 2] - y1) >= 3) k.push(Math.min(720, Math.max(0, x1)), Math.min(405, Math.max(0, y1)), Date.now() - t0); x.beginPath(); x.moveTo(a[0], a[1]); x.lineTo(b[0], b[1]); x.stroke(); a = b; };
 $('cv').onpointerdown = e => { a = at(e); hay = true; if (!T.length) t0 = Date.now(); T.push([]); try { $('cv').setPointerCapture(e.pointerId); } catch (z) { } raya([a[0] + .1, a[1]]); }; $('cv').onpointermove = e => { if (a) raya(at(e)); }; $('cv').onpointerup = $('cv').onpointercancel = () => a = null; $('bo').onclick = () => { x.clearRect(0, 0, 720, 405); hay = false; T = []; };
+/* Ritmo al escribir: cuándo entró cada letra que quedó. Lo que se borra no se guarda ni se manda */
+function tecleo(e) {
+  let v = e.value, T = [...Array(v.length)].map(() => 0);
+  e.addEventListener('input', () => { const n = e.value, t = Date.now(); let a = 0, z = 0; while (a < v.length && a < n.length && v[a] === n[a]) a++; while (z < v.length - a && z < n.length - a && v[v.length - 1 - z] === n[n.length - 1 - z]) z++; T.splice(a, v.length - a - z, ...Array(n.length - a - z).fill(t)); v = n; });
+  return () => { const i = v.length - v.trimStart().length, L = T.slice(i, i + v.trim().length); return L.map((t, k) => k ? Math.min(2000, Math.max(0, t - L[k - 1])) : 0); };
+}
+const rit = tecleo($('tx'));
 $('en').onclick = async () => {
   const o = { id: 'n' + Date.now() + Math.random().toString(36).slice(2, 6), t: Date.now(), de: P.n[quien] || P.n[0] || 'Celular' };
-  if (dib) { if (!hay) return est('Todavía no hay nada dibujado.'); const c = document.createElement('canvas'); c.width = 384; c.height = 216; c.getContext('2d').drawImage($('cv'), 0, 0, 384, 216); o.img = c.toDataURL('image/png'); if (T.length <= 500 && T.reduce((s, z) => s + z.length, 0) <= 18000) o.tr = T; } else { o.txt = $('tx').value.trim(); if (!o.txt) return est('Escriban algo primero.'); }
-  $('en').disabled = true; try { mias[o.id] = o; await manda({ q: 'nota', o }); if (dib) $('bo').click(); else $('tx').value = ''; pinta(); if (RAP) APP.listo(); } catch (e) { delete mias[o.id]; est(e instanceof TypeError ? 'No hay conexión. La nota sigue escrita: prueben de nuevo.' : e.message); } $('en').disabled = false;
+  if (dib) { if (!hay) return est('Todavía no hay nada dibujado.'); const c = document.createElement('canvas'); c.width = 384; c.height = 216; c.getContext('2d').drawImage($('cv'), 0, 0, 384, 216); o.img = c.toDataURL('image/png'); if (T.length <= 500 && T.reduce((s, z) => s + z.length, 0) <= 18000) o.tr = T; } else { o.txt = $('tx').value.trim(); if (!o.txt) return est('Escriban algo primero.'); const te = rit(); if (te.length === o.txt.length) o.te = te; }
+  $('en').disabled = true; try { mias[o.id] = o; await manda({ q: 'nota', o }); if (dib) $('bo').click(); else { $('tx').value = ''; $('tx').dispatchEvent(new Event('input')); } pinta(); if (RAP) APP.listo(); } catch (e) { delete mias[o.id]; est(e instanceof TypeError ? 'No hay conexión. La nota sigue escrita: prueben de nuevo.' : e.message); } $('en').disabled = false;
 };
 async function arranca() {
   const h = dato(location.hash.slice(1)); if (h) pon('casa-par', location.hash.slice(1)); P = h || dato(lee('casa-par') || '');

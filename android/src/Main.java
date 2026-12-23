@@ -11,7 +11,7 @@ import android.os.*;
 import android.text.InputType;
 import android.view.*;
 import android.webkit.*;
-import android.widget.EditText;
+import android.widget.*;
 import java.io.*;
 import java.net.*;
 import java.util.concurrent.*;
@@ -19,13 +19,13 @@ import org.json.*;
 
 public class Main extends Activity {
     static final String ORIGEN = "https://casa.local/";
-    static final int NATIVA = 5;   // subir solo cuando cambia el código Java
+    static final int NATIVA = 6;   // subir solo cuando cambia el código Java
     static final String ACTUALIZA = "https://raw.githubusercontent.com/procurement-cielo/casa-app/main/web/";
     final Handler reloj = new Handler(Looper.getMainLooper()); volatile Ota ota;
     WebView w; Vibrator vib; SharedPreferences prefs;
     final ExecutorService wiim = Executors.newSingleThreadExecutor(), nube = Executors.newFixedThreadPool(2);
     final ExecutorService blue = Executors.newSingleThreadExecutor(); volatile Sub sub;
-    PermissionRequest espera; Runnable traMic; String espSub;
+    FrameLayout marco; WebView tv; PermissionRequest espera; Runnable traMic; String espSub;
 
     @Override public void onCreate(Bundle b) {
         super.onCreate(b);
@@ -65,17 +65,39 @@ public class Main extends Activity {
                 } });
             }
         });
-        setContentView(w); cargar(); mira(getIntent());
+        marco = new FrameLayout(this); marco.setBackgroundColor(Color.rgb(11, 10, 8)); marco.addView(w, new FrameLayout.LayoutParams(-1, -1)); setContentView(marco); cargar(); mira(getIntent());
         reloj.postDelayed(new Runnable() { public void run() { revisar(null); reloj.postDelayed(this, 5 * 60000); } }, 20000);
     }
 
     final Runnable vigila = new Runnable() { public void run() { if (ota.revertir()) cargar(); } };
-    void cargar() { reloj.removeCallbacks(vigila); reloj.postDelayed(vigila, 30000); w.clearCache(true); w.loadUrl(ORIGEN + "index.html"); }
+    void cargar() { tvCierra(); reloj.removeCallbacks(vigila); reloj.postDelayed(vigila, 30000); w.clearCache(true); w.loadUrl(ORIGEN + "index.html"); }
     void revisar(final String id) { nube.execute(new Runnable() { public void run() {
         String t; boolean ok = true; try { int v = ota.buscar(); t = v > 0 ? "Versión " + v + " lista. Se aplica en un momento." : "Ya tienen la última versión."; if (v > 0) runOnUiThread(new Runnable() { public void run() { w.evaluateJavascript("window.otaLista && otaLista()", null); } }); }
         catch (Exception e) { ok = false; t = e instanceof UnknownHostException ? "No hay internet." : e.getMessage(); }
         if (id != null) cb(id, ok, t);
     } }); }
+
+    /** Ventana de los videos: aparte, con otro origen y sin el puente. YouTube no puede tocar el WiiM, las claves ni la cámara. */
+    static final String TV = "https://tv.casa.local/";
+    void tvCierra() { if (tv == null) return; WebView v = tv; tv = null; marco.removeView(v); v.destroy(); }
+    void tvPone(int x, int y, int an, int al) {
+        if (tv == null) {
+            tv = new WebView(this); tv.setBackgroundColor(Color.rgb(11, 10, 8)); tv.setOverScrollMode(View.OVER_SCROLL_NEVER); tv.setHapticFeedbackEnabled(false);
+            WebSettings s = tv.getSettings(); s.setJavaScriptEnabled(true); s.setDomStorageEnabled(true); s.setMediaPlaybackRequiresUserGesture(false); s.setAllowFileAccess(false); s.setAllowContentAccess(false); s.setGeolocationEnabled(false); s.setJavaScriptCanOpenWindowsAutomatically(false);
+            tv.setWebChromeClient(new WebChromeClient());
+            tv.setWebViewClient(new WebViewClient() {
+                @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
+                    if (!r.getUrl().toString().startsWith(TV)) return null;
+                    try { if (r.getUrl().getPath().equals("/video.html")) { File n = ota.archivo("video.html"); return new WebResourceResponse("text/html", "utf-8", n != null ? new FileInputStream(n) : getAssets().open("video.html")); } } catch (IOException e) { }
+                    return new WebResourceResponse("text/plain", "utf-8", 404, "Not found", null, new ByteArrayInputStream(new byte[0]));
+                }
+                @Override public boolean shouldOverrideUrlLoading(WebView v, String u) { return !u.startsWith(TV); }
+                public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail d) { if (v == tv) tvCierra(); return true; }
+            });
+            marco.addView(tv, new FrameLayout.LayoutParams(an, al)); tv.loadUrl(TV + "video.html");
+        }
+        FrameLayout.LayoutParams p = new FrameLayout.LayoutParams(an, al); p.gravity = Gravity.TOP | Gravity.LEFT; p.leftMargin = x; p.topMargin = y; tv.setLayoutParams(p); tv.setVisibility(View.VISIBLE);
+    }
 
     boolean tiene(String p) { return checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED; }
     @Override public void onRequestPermissionsResult(int c, String[] p, int[] g) {
@@ -86,9 +108,9 @@ public class Main extends Activity {
     }
     @Override public void onWindowFocusChanged(boolean f) { super.onWindowFocusChanged(f); if (f) w.setSystemUiVisibility(View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION); }
     @Override public void onBackPressed() { }
-    @Override protected void onPause() { super.onPause(); w.onPause(); }
-    @Override protected void onResume() { super.onResume(); w.onResume(); }
-    @Override protected void onDestroy() { blue.shutdownNow(); sub.cierra(); reloj.removeCallbacksAndMessages(null); wiim.shutdownNow(); nube.shutdownNow(); w.destroy(); super.onDestroy(); }
+    @Override protected void onPause() { super.onPause(); w.onPause(); if (tv != null) tv.onPause(); }
+    @Override protected void onResume() { super.onResume(); w.onResume(); if (tv != null) tv.onResume(); }
+    @Override protected void onDestroy() { blue.shutdownNow(); sub.cierra(); reloj.removeCallbacksAndMessages(null); wiim.shutdownNow(); nube.shutdownNow(); tvCierra(); w.destroy(); super.onDestroy(); }
 
     void cb(final String id, final boolean ok, final String t) {
         final String js = "natCb(" + JSONObject.quote(id) + "," + ok + "," + JSONObject.quote(t == null ? "Error" : t).replace("\u2028", " ").replace("\u2029", " ") + ")";
@@ -129,6 +151,10 @@ public class Main extends Activity {
         @JavascriptInterface public void subAbre(String id, final String mac) { corre(blue, id, new Tarea() { public String run() throws Exception { return sub.abre(mac); } }); }
         @JavascriptInterface public void subManda(String id, final String hex) { corre(blue, id, new Tarea() { public String run() throws Exception { return sub.manda(hex); } }); }
         @JavascriptInterface public void subCierra() { blue.execute(new Runnable() { public void run() { sub.cierra(); } }); }
+        /** Medidas en puntos de la página. Con ancho 0 se esconde sin cerrarse. */
+        @JavascriptInterface public void tvAbre(final float x, final float y, final float an, final float al) { runOnUiThread(new Runnable() { public void run() { float k = getResources().getDisplayMetrics().density; if (an <= 0) { if (tv != null) tv.setVisibility(View.INVISIBLE); } else tvPone(Math.round(x * k), Math.round(y * k), Math.round(an * k), Math.round(al * k)); } }); }
+        @JavascriptInterface public void tvFuera() { runOnUiThread(new Runnable() { public void run() { tvCierra(); } }); }
+        @JavascriptInterface public void tvDi(final String id, final String js) { runOnUiThread(new Runnable() { public void run() { if (tv == null) { cb(id, false, "cerrado"); return; } tv.evaluateJavascript(js, new ValueCallback<String>() { public void onReceiveValue(String v) { cb(id, true, v); } }); } }); }
         /** Esta versión nativa permite que la pantalla use el micrófono para el ritmo. */
         @JavascriptInterface public boolean oye() { return true; }
         @JavascriptInterface public int version() { return ota.version(); }

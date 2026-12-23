@@ -127,7 +127,7 @@ function rCafe() {
   $('gr').innerHTML = fmt(r.g) + ' <small>g de café</small>';
   $('sub').textContent = b.ground ? 'Ya viene molido: solo pesalo.' : `Molino en ${b.grind}, ${r.exact ? '' : 'cerca de '}${r.sec} segundos.`;
   $('aviso').textContent = [b.gr != null && alcanza(b) < 3 ? 'Ya va quedando poco de esta bolsa.' : '', r.capped ? 'Es el tope de la canasta para este tamaño; más café puede rebalsar.' : '', S.style === 'ice' ? 'Llená el vaso con hielo antes de empezar.' : ''].filter(Boolean).join(' ');
-  $('mw').style.visibility = b.ground ? 'hidden' : 'visible'; avisoCafe();
+  $('mw').style.visibility = b.ground ? 'hidden' : 'visible'; avisoCafe(); rAprende();
 }
 
 /* ---------- Hojas (diálogos) ---------- */
@@ -182,6 +182,16 @@ function preparar(paso = 1, gramos) {
     prep = { g: gramos, t: Date.now() }; $('si').onclick = () => { tick(1); empiezaCafe(gramos, false); };
   }
 }
+/* Lo que han dicho de esta bolsa en este estilo. Una receta vale lo que gustó en promedio; con una sola taza cuenta un poco menos */
+const probadas = (b, st) => { const R = {}; S.log.filter(l => l.bag === b.id && l.style === st && l.gusto != null && l.ratio).slice(0, 20).forEach(l => { const k = l.ratio + '|' + (l.grind || 0), x = R[k] || (R[k] = { ratio: l.ratio, grind: l.grind, n: 0, s: 0 }); x.n++; x.s += l.gusto; }); return Object.values(R).map(x => Object.assign(x, { g: x.s / x.n, p: x.s / x.n - 6 / x.n })).sort((a, z) => z.p - a.p); };
+const mejor = (b, st) => { const x = probadas(b, st)[0]; return x && x.g >= 63 ? x : null; }, igualR = (x, b) => x && Math.abs(x.ratio - b.ratio) < .05 && (b.ground || !x.grind || x.grind === b.grind);
+/* Si antes pidieron lo contrario, la buena está en medio */
+function mitad(b, st, f) { const c = S.log.find(l => l.bag === b.id && l.style === st && l.f && l.f === -f && l.ratio && Math.sign(b.ratio - l.ratio) === Math.sign(f)); if (!c) return null; const m = +((c.ratio + b.ratio) / 2).toFixed(1); return Math.abs(m - b.ratio) >= .1 && Math.abs(m - c.ratio) >= .1 ? m : null; }
+function rAprende() {
+  const b = bag(), x = mejor(b, S.style), n = S.log.filter(l => l.bag === b.id && l.style === S.style && l.gusto != null).length, e = $('apr'); e.hidden = !n; if (!n) return; const ya = igualR(x, b);
+  $('apr-t').textContent = !x ? `Llevan ${n === 1 ? 'una taza calificada' : n + ' tazas calificadas'}. Todavía busco su punto.` : ya ? `Esta es la que más les ha gustado (${GUSTO(x.g).toLowerCase()}).` : `La que más les ha gustado: 1:${fmt(x.ratio)}${x.grind && !b.ground ? ', molienda ' + x.grind : ''} (${GUSTO(x.g).toLowerCase()}).`; $('apr-b').hidden = !x || ya;
+}
+$('apr-b').onclick = () => { const b = bag(), x = mejor(b, S.style); if (!x) return; tick(1); b.ratio = x.ratio; if (x.grind && !b.ground) b.grind = x.grind; rCafe(); };
 const EJES = [['acido', 'Acidez', 'Poca', 'Mucha'], ['amargo', 'Amargor', 'Poco', 'Mucho'], ['cuerpo', 'Cuerpo', 'Aguado', 'Muy fuerte'], ['dulce', 'Dulzor', 'Poco', 'Mucho']];
 /* El aviso queda 20 minutos en el cuadro después de cada café */
 const avisoCafe = () => { const p = S.pend; $('p-rate').hidden = !p || !!B || Date.now() - (p.fin || p.t) > 20 * 60000; };
@@ -200,7 +210,9 @@ function calificar() {
     tick(1); const m = []; if (b) {
       const mo = d => { const a = b.grind; b.grind = clamp(b.grind + d, 16, 32); if (a !== b.grind) m.push(`${d > 0 ? 'más grueso' : 'más fino'}: molienda ${b.grind}`); }, ra = d => { const a = b.ratio; b.ratio = +clamp(b.ratio + d, 14, 18).toFixed(1); if (a !== b.ratio) m.push(d > 0 ? 'un poco menos de café' : 'un poco más de café'); };
       // Ácido: faltó extraer. Amargo: se pasó. Las dos cosas a la vez se corrigen con la cantidad, no con el molino
-      let mu = v.acido > 0 && v.amargo > 0 ? 0 : v.amargo > 0 ? 2 : v.acido > 0 ? -2 : v.dulce < 0 && f >= 0 && v.amargo <= 0 ? -1 : 0, ca = -.6 * f; if (mu && b.ground) { ca += mu > 0 ? .6 : mu < -1 ? -.6 : 0; mu = 0; } if (mu) mo(mu); if (ca) ra(ca);
+      let mu = v.acido > 0 && v.amargo > 0 ? 0 : v.amargo > 0 ? 2 : v.acido > 0 ? -2 : v.dulce < 0 && f >= 0 && v.amargo <= 0 ? -1 : 0, ca = -.6 * f; const me = mejor(b, p.style); if (mu && b.ground) { ca += mu > 0 ? .6 : mu < -1 ? -.6 : 0; mu = 0; } const med = f && !mu ? mitad({ id: b.id, ratio: p.ratio || b.ratio }, p.style, f) : null; if (med && igualR(p, b)) { b.ratio = med; m.push('un punto medio entre las dos últimas'); ca = 0; }
+      if (!mu && !ca && !med && !f && g < 63 && me && !igualR(me, p) && me.g - g >= 12) { b.ratio = me.ratio; if (me.grind && !b.ground) b.grind = me.grind; m.push('volvemos a la que más les gustó'); }
+      if (mu) mo(mu); if (ca) ra(ca);
     }
     const q = [GUSTO(g), f ? 'la próxima ' + (f < 0 ? 'más suave' : 'más fuerte') : '', ...EJES.filter(e => v[e[0]]).map(e => e[1].toLowerCase() + ' ' + (v[e[0]] < 0 ? e[2] : e[3]).toLowerCase())].filter(Boolean).join(', '); S.log.unshift(Object.assign({ q, gusto: g, f, v, n: [...si] }, p)); S.log = S.log.slice(0, 60); S.pend = null; rCafe(); cerrar(); toast(m.length ? 'La próxima, ' + m.join(', y ') + '.' : g >= 63 ? 'Guardado. Repetimos esta receta.' : 'Guardado.');
   };
@@ -313,7 +325,7 @@ window.subLlega = h => {                          // un mensaje puede venir part
   }
 };
 window.subCae = () => { sb.st = sb.v == null ? 'no' : 'pausa'; sb.cola = []; rSub(); };
-const dSub = Barra($('d-sub'), { min: -60, max: 0, label: 'Volumen del subwoofer', nombre: 'sub', curva: x => x * x, inversa: x => Math.sqrt(x), html: v => sb.v == null ? (sb.st === 'busca' ? '…' : '–') : v, on: v => { sb.v = v; sbU = Date.now(); sbP = v; mandaSub(); } });
+const dSub = Barra($('d-sub'), { min: -60, max: 0, label: 'Volumen del subwoofer', nombre: 'sub', curva: x => x * x, inversa: x => Math.sqrt(x), html: v => sb.v == null ? (sb.st === 'busca' ? '…' : '–') : v, on: v => { sb.v = v; sbU = Date.now(); sbP = v; subRec(v); mandaSub(); } });
 function rSub() { $('d-sub').classList.toggle('espera', sb.v == null); if (!dSub.held && Date.now() - sbU > 1500 && sb.v != null) dSub.set(Math.round(sb.v)); dSub.draw(); if (sb.v != null && S.subV !== sb.v) S.subV = sb.v; }
 /* Al entrar a Música se conecta callado; si falla, avisa solo cuando lo tocan */
 function subEntra() { if (demo) { if (sb.v == null) sb.v = -8; return rSub(); } if (!hayS()) return; if (S.sub && !S.sub.probar && !sbCx && sb.st !== 'lista') { sb.callado = true; conectaSub().catch(() => { }).finally(() => sb.callado = false); } rSub(); }
@@ -333,12 +345,18 @@ function eligeSub(L) {
   const F = L.filter(x => x.n).slice(0, 14); hoja(`<h2>¿Cuál es el subwoofer?</h2><p>No se identificó solo. Es el nombre que sale arriba en la app de SVS.</p><div class="row">${F.map((x, i) => `<button class="x" data-i="${i}">${esc(x.n)}</button>`).join('')}</div><button id="no" class="go">Ninguno</button>`);
   $('no').onclick = cerrar; $('hoja').querySelectorAll('[data-i]').forEach(b => b.onclick = () => { tick(1); const x = F[b.dataset.i]; S.sub = { m: x.m, n: x.n, probar: 1 }; cerrar(); conectaSub().catch(() => { }); });
 }
+/* Un nivel para vinilo y otro para lo demás: se recuerda el último que pusieron en cada uno y se cambia solo con la música */
+let sbFal = 0, subK = '', subCa = false; const subModo = () => vinilo() ? 'v' : 's'; function subRec(v) { if (S.subPM === false || !M.on) return; (S.subM || (S.subM = {}))[subModo()] = v; save(); }
+function subCambia() {
+  if (demo || !hayS() || !S.sub || S.sub.probar || S.subPM === false || !M.on || M.st !== 'play' || Date.now() < tonoH) return; const k = subModo(); if (k === subK) return; subK = k;
+  const v = (S.subM || {})[k]; if (v == null || v === (sb.v == null ? S.subV : sb.v) || dSub.held) return; sb.v = v; sbU = Date.now(); sbP = v; subCa = true; rSub(); toast(`Subwoofer en ${v} dB para ${k === 'v' ? 'vinilo' : 'Spotify'}.`); mandaSub().finally(() => subCa = false);
+}
 async function mandaSub() {                       // mientras giran, va siempre el último valor
   if (demo || sbVa) return; sbVa = true; let ult = null;
   try {
     while (sbP != null) { if (sb.st !== 'lista') await conectaSub(); const v = sbP; sbP = null; try { await call('subManda', poneS(VOLS, v)); ult = v; } catch (e) { sb.st = 'pausa'; if (sbP == null) sbP = v; if (++sb.mal > 1) throw e; continue; } sb.mal = 0; await pausa(200); }
     reposaSub(); await pausa(300); if (sbP == null && ult != null) { sbU = 0; await leeSub(); }        // confirma con lo que dice el subwoofer
-  } catch (e) { sbP = null; sb.mal = 0; toast(e.message); } finally { sbVa = false; if (sbP != null) mandaSub(); }
+  } catch (e) { sbP = null; sb.mal = 0; if (subCa) { subK = ''; sbFal = (sbFal || 0) + 1; if (sbFal > 2) subK = subModo(); } else toast(e.message); } finally { sbVa = false; if (sbP != null) mandaSub(); }
 }
 $('d-sub').hidden = !hayS(); $('dos').classList.toggle('solo', !hayS());
 $('d-sub').addEventListener('click', () => { if (sb.v == null && !sbCx && !demo) { tick(1); sb.st = 'no'; sb.callado = false; conectaSub().catch(() => { }); } });
@@ -359,8 +377,8 @@ function rMus() {
   $('mb').querySelectorAll('[data-m]').forEach(b => b.setAttribute('aria-pressed', (b.dataset.m === 'line-in') === v && M.on)); $('mb').querySelectorAll('.vin').forEach(b => b.hidden = !v);
 }
 function rBar() {
-  $('mb').innerHTML = `<button id="m-bu" class="go">Buscar música</button><button id="m-vo">Pedir con la voz</button><button id="m-le">Letra</button><button data-m="wifi">Spotify y Wi-Fi</button><button data-m="line-in">Vinilo</button><hr><button id="m-dis">Discos</button><button id="m-dia">Diario</button><button class="vin" id="oir">Reconocer disco</button><button class="vin" id="car">Foto de la carátula</button>${presets.length ? '<hr>' : ''}${presets.map(p => `<button data-p="${+p.number}">${esc(p.name || 'Favorito ' + p.number)}</button>`).join('')}`;
-  $('m-bu').onclick = () => ir('spot'); $('m-vo').onclick = voz; $('m-le').onclick = () => ir('letra'); $('m-dis').onclick = discos; $('m-dia').onclick = () => diario(0); $('oir').onclick = () => escuchar(true); $('car').onclick = () => camara('Mostrá la carátula', async cv => {
+  $('mb').innerHTML = `<button id="m-bu" class="go">Buscar música</button><button id="m-vo">Pedir con la voz</button><button id="m-le">Letra</button>${N && N.tvAbre ? '<button id="m-vd">Video</button>' : ''}<button id="m-ru">Rutinas</button><button data-m="wifi">Spotify y Wi-Fi</button><button data-m="line-in">Vinilo</button><hr><button id="m-dis">Discos</button><button id="m-dia">Diario</button><button class="vin" id="oir">Reconocer disco</button><button class="vin" id="car">Foto de la carátula</button>${presets.length ? '<hr>' : ''}${presets.map(p => `<button data-p="${+p.number}">${esc(p.name || 'Favorito ' + p.number)}</button>`).join('')}`;
+  $('m-bu').onclick = () => ir('spot'); $('m-vo').onclick = voz; if ($('m-vd')) $('m-vd').onclick = () => ir('video'); $('m-ru').onclick = rutinas; $('m-le').onclick = () => ir('letra'); $('m-dis').onclick = discos; $('m-dia').onclick = () => diario(0); $('oir').onclick = () => escuchar(true); $('car').onclick = () => camara('Mostrá la carátula', async cv => {
     const k = Math.min(cv.width, cv.height), c = document.createElement('canvas'); c.width = c.height = 480; c.getContext('2d').drawImage(cv, (cv.width - k) / 2, (cv.height - k) / 2, k, k, 0, 0, 480, 480);
     V = { art: c.toDataURL('image/jpeg', .72), album: 'Vinilo', artist: '', title: '', foto: true }; rMus();
     if (N && !N.hasKey('claude')) return;
@@ -382,15 +400,23 @@ async function aSpotify() {
   if (enRed() && M.st === 'play') return toast('Ya está sonando por Wi-Fi.');
   try { if (!enRed()) { await wi('setPlayerCmd:switchmode:wifi'); await pausa(1500); } } catch (e) { return toast('El WiiM no respondió.'); } reanuda();
 }
+/* El WiiM salió de Spotify (vinilo, tono) o se le cortó la sesión: se retoma con la cuenta. Si Spotify ya no recuerda qué sonaba, va lo último que se oyó */
+async function retomaSp() {
+  toast('Retomando Spotify…'); try {
+    const d = await spDonde() || await spDespierta(true); if (!d) return false; const va = async (u, b) => spApi(u, { method: 'PUT', ...(b ? { body: JSON.stringify(b) } : {}) }, 0, d.c), u = '/me/player/play?device_id=' + d.e.id;
+    try { await va(u); } catch (x) { if (![403, 404, 502].includes(x.st)) throw x; const h = ((await spApi('/me/player/recently-played?limit=1', {}, 0, d.c)) || {}).items || [], z = h[0]; if (!z) return false; const uri = z.context && /:(playlist|album|artist):/.test(z.context.uri || '') ? { context_uri: z.context.uri } : { uris: [z.track.uri] }; await va('/me/player', { device_ids: [d.e.id], play: false }).catch(() => { }); await pausa(1000); await va(u, uri); }
+    $('toast').hidden = true; setTimeout(poll, 1200); setTimeout(poll, 3000); return true;
+  } catch (e) { return false; }
+}
 async function reanuda() {                     // pausa normal, y si la sesión ya se cortó, lo mismo que el botón Play del WiiM
   if (reanudando) return; reanudando = true;
   try {
-    if (S.spP && M.mode !== 31) { toast('Retomando Spotify…'); try { if (spC()) { const d = await spDonde() || await spDespierta(true); if (d) { await spApi('/me/player/play?device_id=' + d.e.id, { method: 'PUT' }, 0, d.c); $('toast').hidden = true; setTimeout(poll, 1200); setTimeout(poll, 3000); return; } } } catch (e) { } return sinSpotify(); }
+    if (M.mode !== 31 && (S.spP || !M.title || M.mode === 0 || !enRed()) && spC() && await retomaSp()) return; if (S.spP && M.mode !== 31) return sinSpotify();
     for (const c of ['onepause', 'resume', 'play']) {
       await wi('setPlayerCmd:' + c); for (let i = 0; i < 5; i++) { await pausa(i ? 700 : 500); if (JSON.parse(await wi('getPlayerStatus')).status === 'play') { poll(); return; } }
       if (c === 'onepause') toast('Retomando Spotify…');
     }
-    sinSpotify();
+    if (spC() && await retomaSp()) return; sinSpotify();
   } catch (e) { toast('El WiiM no respondió.'); } finally { reanudando = false; }
 }
 /* Los Kanto se duermen a los 15 minutos sin señal. Cada 9 sin música, el WiiM toca un tono muy agudo que casi nadie oye y sin graves.
@@ -419,8 +445,8 @@ function parlantes() {
 async function traePresets() { try { presets = (JSON.parse(await wi('getPresetInfo')).preset_list || []).slice(0, 12); rBar(); rMus(); } catch (e) { } }
 async function sinSpotify() {
   await traePresets(); if ($('ov').classList.contains('on')) return;
-  hoja(`<h2>Spotify se desconectó</h2>${presets.length ? `<p>Elijan qué poner:</p><div class="row">${presets.map(p => `<button class="x" data-p="${+p.number}">${esc(p.name || 'Favorito ' + p.number)}</button>`).join('')}</div><p style="color:var(--gr)">O desde el celular: abran Spotify, toquen el ícono de dispositivos y elijan el WiiM.</p>` : `<p style="font-size:21px">En el celular, abran Spotify, toquen el ícono de dispositivos y elijan el WiiM.</p><p style="color:var(--gr)">Si guardan sus playlists como Preset en WiiM Home, van a aparecer aquí y podrán ponerlas sin el celular.</p>`}<button id="no" class="go">Listo</button>`);
-  $('no').onclick = cerrar; $('hoja').querySelectorAll('[data-p]').forEach(b => b.onclick = async () => { tick(1); cerrar(); try { await wi('MCUKeyShortClick:' + b.dataset.p); setTimeout(poll, 1500); } catch (e) { toast('El WiiM no respondió.'); } });
+  hoja(`<h2>Spotify se desconectó</h2>${presets.length ? `<p>Elijan qué poner:</p><div class="row">${presets.map(p => `<button class="x" data-p="${+p.number}">${esc(p.name || 'Favorito ' + p.number)}</button>`).join('')}</div><p style="color:var(--gr)">O desde el celular: abran Spotify, toquen el ícono de dispositivos y elijan el WiiM.</p>` : `<p style="font-size:21px">En el celular, abran Spotify, toquen el ícono de dispositivos y elijan el WiiM.</p><p style="color:var(--gr)">Para que no vuelva a pasar: guarden una vez una playlist de Spotify como Preset en la app WiiM Home. Con eso Casa lo despierta sola.</p>`}<div class="row"><button id="no" class="x">Cerrar</button><button id="si" class="go x">Buscar música</button></div>`);
+  $('no').onclick = cerrar; $('si').onclick = () => { tick(1); cerrar(); ir('spot'); }; $('hoja').querySelectorAll('[data-p]').forEach(b => b.onclick = async () => { tick(1); cerrar(); try { await wi('MCUKeyShortClick:' + b.dataset.p); setTimeout(poll, 1500); } catch (e) { toast('El WiiM no respondió.'); } });
 }
 const toggle = () => { tick(1); if (demo) { M.st = M.st === 'play' ? 'pause' : 'play'; return rMus(); } if (!M.on) return ir('musica'); if (M.st === 'play' || !enRed()) return cmd('onepause'); reanuda(); };
 $('play').onclick = toggle; $('p-play').onclick = toggle; $('p-next').onclick = () => { tick(); cmd('next'); };
@@ -428,7 +454,7 @@ $('prev').onclick = () => { tick(); cmd('prev'); }; $('next').onclick = () => { 
 $('mute').onclick = () => { tick(1); M.mute = !M.mute; rMus(); cmd('mute:' + (M.mute ? 1 : 0)); };
 $('pr').onclick = e => { const r = $('pr').getBoundingClientRect(); M.pos = M.len * clamp((e.clientX - r.left) / r.width, 0, 1); tick(); rMus(); cmd('seek:' + Math.round(M.pos / 1000)); };
 
-const un = s => (!s || /^(unknown|un_?known|null)$/i.test(s)) ? '' : s;
+const un = s => (!s || /^(unknown|un_?known|unknow|null)$/i.test(s)) ? '' : s;
 let polling = false;
 /* Si el WiiM no contesta, lo busca sola en la red: al rato, y cada vez más espaciado hasta 10 minutos */
 let reB = { t: 0, n: 0, ya: false };
@@ -447,7 +473,7 @@ async function poll() {
     if (!presets.length && !poll.p) { poll.p = 1; try { presets = (JSON.parse(await wi('getPresetInfo')).preset_list || []).slice(0, 12); rBar(); } catch (e) { } }
     // Vinilo: escucha al inicio, cuando no sabe qué sigue, y confirma cada 10 min; tras 3 fallos seguidos, solo a pedido
     if (vinilo() && S.autoId && N.hasKey('audd') && !lado.fin && misses < 3 && M.st === 'play' && Date.now() - lastListen > (!V || !V.at ? 45000 : V.pide ? 12000 : 600000)) escuchar(false);
-  } catch (e) { if (++fail > 2) M.on = false; if (fail > 3) rebusca(); } finally { polling = false; rMus(); }
+  } catch (e) { if (++fail > 2) M.on = false; if (fail > 3) rebusca(); } finally { polling = false; rMus(); subCambia(); }
 }
 /* Seguir el disco: con el segundo exacto y la lista del álbum, la app sabe qué suena sin volver a consultar */
 let lado = { t0: Date.now(), fin: false }; const listas = {};
@@ -722,16 +748,23 @@ function rNotas() {
 $('nota').onclick = () => { tick(1); ir('casa'); }; $('cnot').onclick = e => { const q = e.target.dataset.q; if (q) { tick(1); NT = NT.filter(x => x.id !== q); saveN(); rNotas(); celLista(); } };
 const firmas = () => { const q = quienes()[0] === 'Nota 1' ? ['Yo'] : quienes(); return q; };
 /* Trazos de un dibujo, para volver a verlo formarse: cada uno es [x, y, ms, x, y, ms…] en un lienzo de 720 por 405 */
+const ritmoOk = (T, x) => Array.isArray(T) && x && T.length === x.length && T.every(n => Number.isFinite(n)) && T.some(n => n > 0) ? T.map(n => clamp(Math.round(n), 0, 2000)) : null;
 const trazosOk = T => Array.isArray(T) && T.length && T.length <= 500 && T.every(t => Array.isArray(t) && t.length >= 3 && t.length % 3 === 0 && t.every(n => Number.isFinite(n))) && T.reduce((s, t) => s + t.length, 0) <= 18000 ? T.map(t => t.map((n, i) => i % 3 === 0 ? clamp(Math.round(n), 0, 720) : i % 3 === 1 ? clamp(Math.round(n), 0, 405) : Math.max(0, Math.round(n)))) : null;
+/* Ritmo al escribir: cuándo entró cada letra que quedó. Lo que se borra no se guarda ni se manda */
+function tecleo(e) {
+  let v = e.value, T = [...Array(v.length)].map(() => 0);
+  e.addEventListener('input', () => { const n = e.value, t = Date.now(); let a = 0, z = 0; while (a < v.length && a < n.length && v[a] === n[a]) a++; while (z < v.length - a && z < n.length - a && v[v.length - 1 - z] === n[n.length - 1 - z]) z++; T.splice(a, v.length - a - z, ...Array(n.length - a - z).fill(t)); v = n; });
+  return () => { const i = v.length - v.trimStart().length, L = T.slice(i, i + v.trim().length); return L.map((t, k) => k ? Math.min(2000, Math.max(0, t - L[k - 1])) : 0); };
+}
 function nuevaNota(dib) {
   const q = firmas(); hoja(`<h2>${dib ? 'Dibujar' : 'Escribir'}</h2>${dib ? '<canvas id="lienzo" width="960" height="540"></canvas>' : '<textarea id="o-t" maxlength="280" style="min-height:140px;font-size:22px"></textarea>'}<div class="row">${dib ? '<button id="o-b" class="x">Borrar todo</button>' : ''}<button id="no" class="x">Cancelar</button>${q.map((n, i) => `<button class="go x" data-w="${i}">${q.length > 1 ? 'De ' + esc(n) : 'Guardar'}</button>`).join('')}</div>`, dib);
-  let hay = false, T = [], t0 = 0; const l = $('lienzo'); if (dib) {
+  let hay = false, T = [], t0 = 0, rit = null; const l = $('lienzo'); if (dib) {
     const x = l.getContext('2d'); let a = null; x.lineCap = x.lineJoin = 'round'; x.strokeStyle = '#ecd08e'; x.lineWidth = 7; const at = e => { const r = l.getBoundingClientRect(); return [(e.clientX - r.left) * 960 / r.width, (e.clientY - r.top) * 540 / r.height]; };
     const pt = b => { const t = T[T.length - 1], x1 = Math.round(b[0] * .75), y1 = Math.round(b[1] * .75), k = t.length; if (k && Math.abs(t[k - 3] - x1) + Math.abs(t[k - 2] - y1) < 3) return; t.push(x1, y1, Date.now() - t0); };
     l.onpointerdown = e => { a = at(e); hay = true; if (!T.length) t0 = Date.now(); T.push([]); pt(a); try { l.setPointerCapture(e.pointerId); } catch (z) { } x.beginPath(); x.moveTo(a[0], a[1]); x.lineTo(a[0] + .1, a[1]); x.stroke(); }; l.onpointermove = e => { if (!a) return; const b = at(e); x.beginPath(); x.moveTo(a[0], a[1]); x.lineTo(b[0], b[1]); x.stroke(); a = b; pt(b); }; l.onpointerup = l.onpointercancel = () => a = null; $('o-b').onclick = () => { x.clearRect(0, 0, 960, 540); hay = false; T = []; tick(1); };
-  } else setTimeout(() => $('o-t') && $('o-t').focus(), 50);
+  } else { rit = tecleo($('o-t')); setTimeout(() => $('o-t') && $('o-t').focus(), 50); }
   $('no').onclick = cerrar; $('hoja').querySelectorAll('[data-w]').forEach(b => b.onclick = () => {
-    const o = { id: 'n' + Date.now(), t: Date.now(), de: q[b.dataset.w] }; if (dib) { if (!hay) return toast('Todavía no hay nada dibujado.'); const c = document.createElement('canvas'); c.width = 480; c.height = 270; c.getContext('2d').drawImage(l, 0, 0, 480, 270); o.img = c.toDataURL('image/png'); const z = trazosOk(T); if (z) o.tr = z; } else { o.txt = $('o-t').value.trim(); if (!o.txt) return toast('Escriban algo primero.'); }
+    const o = { id: 'n' + Date.now(), t: Date.now(), de: q[b.dataset.w] }; if (dib) { if (!hay) return toast('Todavía no hay nada dibujado.'); const c = document.createElement('canvas'); c.width = 480; c.height = 270; c.getContext('2d').drawImage(l, 0, 0, 480, 270); o.img = c.toDataURL('image/png'); const z = trazosOk(T); if (z) o.tr = z; } else { o.txt = $('o-t').value.trim(); if (!o.txt) return toast('Escriban algo primero.'); const te = ritmoOk(rit(), o.txt); if (te) o.te = te; }
     NT.unshift(o); if (!saveN()) { NT.shift(); return; } tick(1); cerrar(); rNotas(); celLista(); galInicia(); ir('cuadro');
   });
 }
@@ -752,13 +785,12 @@ async function celLlega(k, d) {
   if (o) await celHace(o); try { await nube('m/' + k, 'DELETE'); } catch (e) { }
 }
 function celHace(o) {
-  if (o.q === 'clave') { if (ponClaveG(o.g)) toast('Clave de Gemini guardada. Ya pueden pedir cosas con el micrófono.'); return; } if (o.q === 'respalda') return daCopia(true); if (o.q === 'restaura') return restaura(); if (o.q === 'quita') { NT = NT.filter(x => x.id !== o.id); saveN(); rNotas(); return celLista(); } if (o.q !== 'nota' || !o.o) return;
-  const x = o.o, a = { id: String(x.id).slice(0, 40), t: Math.min(Date.now(), +x.t || Date.now()), de: String(x.de || 'Celular').slice(0, 30) }; if (/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(x.img || '') && x.img.length < 120000) { a.img = x.img; const z = trazosOk(x.tr); if (z) a.tr = z; } else a.txt = String(x.txt || '').slice(0, 280); if (!a.img && !a.txt) return;
+  if (o.q === 'clave' && o.y) { if (ponYt(o.y)) toast('Clave de YouTube guardada.'); return; } if (o.q === 'clave') { if (ponClaveG(o.g)) toast('Clave de Gemini guardada. Ya pueden pedir cosas con el micrófono.'); return; } if (o.q === 'respalda') return daCopia(true); if (o.q === 'restaura') return restaura(); if (o.q === 'quita') { NT = NT.filter(x => x.id !== o.id); saveN(); rNotas(); return celLista(); } if (o.q !== 'nota' || !o.o) return;
+  const x = o.o, a = { id: String(x.id).slice(0, 40), t: Math.min(Date.now(), +x.t || Date.now()), de: String(x.de || 'Celular').slice(0, 30) }; if (/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(x.img || '') && x.img.length < 120000) { a.img = x.img; const z = trazosOk(x.tr); if (z) a.tr = z; } else { a.txt = String(x.txt || '').slice(0, 280); const te = ritmoOk(x.te, a.txt); if (te) a.te = te; } if (!a.img && !a.txt) return; (S.celU || (S.celU = {}))[a.de] = Date.now(); save();
   if (!NT.some(z => z.id === a.id)) { NT.unshift(a); if (!saveN()) { NT.shift(); return; } rNotas(); avisaNota(a); } celLista();
 }
-function avisaNota(a) {
-  galInicia();   toast(`Notita de ${a.de}`); const h = new Date().getHours(); if (h < 22 && h >= 6) { vibra(true); try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); ac.resume(); [659, 988].forEach((f, i) => { const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime + i * .18; o.frequency.value = f; g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(.22, t + .02); g.gain.exponentialRampToValueAtTime(.0001, t + .8); o.connect(g).connect(ac.destination); o.start(t); o.stop(t + .9); }); } catch (e) { } ult = Date.now(); brillo(); }
-}
+/* Llega callada: ni vibra, ni suena, ni despierta la pantalla. Aparece en el cuadro; si alguien está usando otra pantalla, un aviso corto */
+function avisaNota(a) { galInicia(); if (Date.now() - ult < 15000 && act !== 'cuadro') toast(`Notita de ${a.de}`); }
 async function celAbre() {
   if (demo || !S.cel) return; clearTimeout(celR); if (celE) celE.close(); try { celK = await crypto.subtle.importKey('raw', de64(S.cel.k), 'AES-GCM', false, ['encrypt', 'decrypt']); } catch (e) { return; }
   const e = celE = new EventSource(`${NUBE}/casa/${S.cel.c}/m.json`), msj = m => { try { const d = JSON.parse(m.data), k = d.path.slice(1); if (!d.data) return; const L = k ? (k.includes('/') ? {} : { [k]: d.data }) : d.data; Object.keys(L).sort().forEach(i => { if (L[i] && L[i].x) celCola = celCola.then(() => celLlega(i, L[i])); }); } catch (x) { } };
@@ -771,7 +803,7 @@ let celCola = Promise.resolve();
 
 /* ---------- Copia de seguridad: se sube cifrada una vez al día y cada celular guarda la suya ----------
    Lleva vinos, discos, diario, notas, bolsas y recetas. Nunca claves, sesiones de Spotify ni Wi-Fi. */
-const RESP_S = ['bags', 'bag', 'rates', 'log', 'dur', 'size', 'style', 'no', 'lugar', 'sinClima', 'vib', 'sound', 'autoId', 'ritmo', 'idle', 'leA', 'oreja', 'frase', 'gal', 'desp', 'despN', 'nin', 'molino', 'durH'];
+const RESP_S = ['bags', 'bag', 'rates', 'log', 'dur', 'size', 'style', 'no', 'lugar', 'sinClima', 'vib', 'sound', 'autoId', 'ritmo', 'idle', 'leA', 'oreja', 'frase', 'gal', 'desp', 'despN', 'nin', 'molino', 'durH', 'rut', 'subPM', 'subM'];
 const armaCopia = () => { const s = {}; RESP_S.forEach(k => { if (S[k] !== undefined) s[k] = S[k]; }); return { casa: 1, t: Date.now(), s, vinos: W, discos: D.discos, diario: D.diario, notas: NT }; };
 async function cifraB(u) { const iv = crypto.getRandomValues(new Uint8Array(12)), c = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, celK, u)), r = new Uint8Array(12 + c.length); r.set(iv); r.set(c, 12); return r; }
 const TROZO = 2400000, juntaC = async d => { const p = d && (Array.isArray(d.p) ? d.p : Object.values(d.p || {})); if (!p || !p.length || p.length > 30 || p.length !== d.n) throw new Error('La copia llegó incompleta. Prueben de nuevo.'); const o = await abreO(p.join('')); if (o.casa !== 1) throw new Error('Ese archivo no es una copia de Casa.'); return o; };
@@ -918,6 +950,7 @@ function animaLetra() {
 }
 const LEJ = ['Letra de ejemplo para probar la pantalla', 'Suena la casa y se enciende una luz', 'El café va bajando despacio', '', 'Cada palabra se pinta al cantar', 'La línea que sigue ya viene asomando', 'Y la que pasó se queda atrás', '', 'En la tablet sale la letra real', 'de la canción que esté sonando'].map((x, i) => `[${String(Math.floor((74 + i * 4.2) / 60)).padStart(2, '0')}:${((74 + i * 4.2) % 60).toFixed(2).padStart(5, '0')}]${x}`).join('\n');
 $('le-s').onclick = () => { tick(1); ir('cuadro'); }; [['le-m', -.25], ['le-p', .25]].forEach(x => $(x[0]).onclick = () => { S.leA = clamp((S.leA || 0) + x[1], -5, 5); save(); tick(1); toast(S.leA ? `Letra ${fmt(Math.abs(S.leA), 2)} s ${S.leA > 0 ? 'antes' : 'después'}` : 'Letra en su tiempo original'); });
+$('p-vid').hidden = !(demo || (N && N.tvAbre)); $('p-vid').onclick = () => { tick(1); ir('video'); }; $('p-rut').onclick = () => { tick(1); rutinas(); };
 $('p-le').onclick = () => { tick(1); ir('letra'); };
 
 /* ---------- Asistente y dictado, con Gemini (plan gratis de Google). El audio se manda solo cuando tocan el micrófono ----------
@@ -931,18 +964,26 @@ async function gemini(partes, sistema) {
     const mm = (d.error && d.error.message) || ''; if (r.status === 400 && /key/i.test(mm) || r.status === 401 || r.status === 403) throw new Error('Google no aceptó la clave de Gemini. Revísenla en Ajustes.'); er = new Error(r.status === 429 ? 'Se acabó lo gratis de Gemini por ahora. Prueben más tarde.' : 'Gemini no respondió bien.'); if (r.status !== 404 && r.status !== 429 && r.status < 500) break;
   } throw er;
 }
-/* Graba hasta que se callan (o tocan), y lo deja en WAV de 16 kHz */
-let grabando = null;
-async function graba(nivel, max = 20) {
-  const s = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }).catch(() => { throw new Error('No pude usar el micrófono.'); }), c = new (window.AudioContext || window.webkitAudioContext)(), f = c.createMediaStreamSource(s), pr = c.createScriptProcessor(4096, 1, 1), B = []; c.resume().catch(() => { });
-  let piso = .004, habla = 0, calla = 0, t = 0; try { await new Promise((ok, no) => { grabando = { fin: ok, no }; pr.onaudioprocess = e => { const x = e.inputBuffer.getChannelData(0), dt = x.length / c.sampleRate; let q = 0; for (let i = 0; i < x.length; i++) q += x[i] * x[i]; q = Math.sqrt(q / x.length); B.push(new Float32Array(x)); t += dt; if (t < .4) piso = Math.max(piso, q); const suena = q > Math.max(.008, piso * 1.9); if (suena) { habla += dt; calla = 0; } else { calla += dt; piso += (q - piso) * .05; } nivel(Math.min(1, q * 9)); if (habla > .3 && calla > 1.5 || t > max || (!habla && t > 7)) ok(); }; f.connect(pr); pr.connect(c.destination); }); }
+/* Graba lo que haga falta (hasta dos minutos) y lo deja en WAV de 16 kHz. Termina cuando tocan, o tras una pausa larga después de hablar.
+   Sin los filtros de llamada: Android los usa con el micrófono bajito, para hablar de cerca. La ganancia se le da aquí, al final.
+   El ruido de fondo (música incluida) es lo más bajo que se oyó en los últimos 4 segundos; la voz se mide sobre eso y solo en su banda */
+let grabando = null; const PAUSA = 3.2;
+async function graba(nivel, cierra) {
+  const s = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } }).catch(() => { throw new Error('No pude usar el micrófono.'); }), c = new (window.AudioContext || window.webkitAudioContext)(), f = c.createMediaStreamSource(s), pr = c.createScriptProcessor(2048, 2, 1), B = []; c.resume().catch(() => { });
+  const alto = c.createBiquadFilter(), bajo = c.createBiquadFilter(), par = c.createChannelMerger(2); alto.type = 'highpass'; alto.frequency.value = 220; bajo.type = 'lowpass'; bajo.frequency.value = 3200; f.connect(par, 0, 0); f.connect(alto).connect(bajo).connect(par, 0, 1);
+  let habla = 0, calla = 0, t = 0, su = 0, voz = 0, seg = 0; const H = [];
+  try { await new Promise((ok, no) => { grabando = { fin: () => { habla = Math.max(habla, 1); ok(); }, no }; pr.onaudioprocess = e => {
+    const x = e.inputBuffer.getChannelData(0), y = e.inputBuffer.getChannelData(1), dt = x.length / c.sampleRate; let q = 0; for (let i = 0; i < y.length; i++) q += y[i] * y[i]; q = Math.sqrt(q / y.length); B.push(new Float32Array(x)); t += dt; su += (q - su) * .45;
+    H.push([t, su]); while (H[0][0] < t - 4) H.shift(); let piso = 1; for (const h of H) if (h[0] > .12 || t < .2) piso = Math.min(piso, h[1]); const on = q > Math.max(.0006, piso * 1.6, piso + (voz - piso) * .16);
+    if (on) { seg += dt; if (seg > .09) { habla += dt; calla = 0; voz = voz ? voz + (q - voz) * (q > voz ? .2 : .02) : q; } } else { seg = Math.max(0, seg - dt * 2); calla += dt; }
+    const esp = voz < piso * 5 ? PAUSA + 1.6 : PAUSA; nivel(clamp((q - piso * 1.2) / Math.max(.004, (voz || .012) * 1.3), 0, 1)); if (cierra) cierra(habla > .3 ? clamp((calla - 1.2) / (esp - 1.2), 0, 1) : 0); if (habla > .3 && calla > esp || t > 120 || (habla < .3 && t > 15)) ok(); }; par.connect(pr); pr.connect(c.destination); }); }
   finally { grabando = null; pr.onaudioprocess = null; s.getTracks().forEach(z => z.stop()); c.close().catch(() => { }); }
-  if (habla < .2) throw new Error('No oí nada.'); const n = B.reduce((a, b) => a + b.length, 0), k = c.sampleRate / 16000, L = Math.floor(n / k), T = new Float32Array(n); let o = 0; B.forEach(b => { T.set(b, o); o += b.length; }); const w = new DataView(new ArrayBuffer(44 + L * 2)), str = (p, z) => [...z].forEach((h, i) => w.setUint8(p + i, h.charCodeAt(0)));
+  if (habla < .2) throw new Error('No oí nada.'); const n = B.reduce((a, b) => a + b.length, 0), k = c.sampleRate / 16000, L = Math.floor(n / k), T = new Float32Array(n); let o = 0; B.forEach(b => { T.set(b, o); o += b.length; }); let top = 0; for (let i = 0; i < n; i++) top = Math.max(top, Math.abs(T[i])); const gan = clamp(.8 / (top || 1), 1, 40); const w = new DataView(new ArrayBuffer(44 + L * 2)), str = (p, z) => [...z].forEach((h, i) => w.setUint8(p + i, h.charCodeAt(0)));
   str(0, 'RIFF'); w.setUint32(4, 36 + L * 2, true); str(8, 'WAVEfmt '); w.setUint32(16, 16, true); w.setUint16(20, 1, true); w.setUint16(22, 1, true); w.setUint32(24, 16000, true); w.setUint32(28, 32000, true); w.setUint16(32, 2, true); w.setUint16(34, 16, true); str(36, 'data'); w.setUint32(40, L * 2, true);
-  for (let i = 0; i < L; i++) { const a = Math.floor(i * k), b = Math.min(n, Math.floor((i + 1) * k)); let q = 0; for (let j = a; j < b; j++) q += T[j]; w.setInt16(44 + i * 2, clamp(q / Math.max(1, b - a), -1, 1) * 32767, true); } return { inlineData: { mimeType: 'audio/wav', data: b64(new Uint8Array(w.buffer)) } };
+  for (let i = 0; i < L; i++) { const a = Math.floor(i * k), b = Math.min(n, Math.floor((i + 1) * k)); let q = 0; for (let j = a; j < b; j++) q += T[j]; w.setInt16(44 + i * 2, clamp(q / Math.max(1, b - a) * gan, -1, 1) * 32767, true); } return { inlineData: { mimeType: 'audio/wav', data: b64(new Uint8Array(w.buffer)) } };
 }
 /* Mientras escucha baja la música, para oír la voz y no la canción */
-async function conSilencio(f) { const v = M.on && M.st === 'play' && !demo ? M.vol : 0; if (v > 8) wi('setPlayerCmd:vol:' + Math.max(4, Math.round(v * .3))).catch(() => { }); try { return await f(); } finally { if (v > 8) { volHold = Date.now(); wi('setPlayerCmd:vol:' + v).catch(() => { }); } } }
+async function conSilencio(f) { const v = M.on && M.st === 'play' && !demo ? M.vol : 0; if (v > 8) wi('setPlayerCmd:vol:' + Math.max(4, Math.round(v * .25))).catch(() => { }); try { return await f(); } finally { if (v > 8) { volHold = Date.now(); wi('setPlayerCmd:vol:' + v).catch(() => { }); } } }
 function pideClave() {
   hoja(`<h2>Clave de Gemini</h2><p>Es gratis y se saca con una cuenta de Google en <b>aistudio.google.com</b>, en "Get API key". Lo más fácil es pegarla desde el celular: en la página de Casa, abajo, "Clave de Gemini".</p><input id="g-k" type="password" autocomplete="off" placeholder="Pegar la clave" aria-label="Clave de Gemini"><p style="color:var(--gr)">En el plan gratis, Google puede usar lo que se le mande para mejorar sus productos. Solo se manda lo que digan al tocar el micrófono.</p><div class="row">${gKey() ? '<button id="g-x" class="x">Quitar la clave</button>' : ''}<button id="no" class="x">Cancelar</button><button id="si" class="go x">Guardar</button></div>`);
   $('no').onclick = cerrar; if ($('g-x')) $('g-x').onclick = () => { ponClaveG(''); cerrar(); toast('Clave quitada.'); }; $('si').onclick = () => { if (ponClaveG($('g-k').value)) { tick(1); cerrar(); toast('Clave guardada. Toquen el micrófono y pidan algo.'); } else toast('Esa clave no parece completa.'); };
@@ -960,7 +1001,8 @@ function dictado(e) {
 const SIST = () => `Sos el asistente de una casa en Costa Rica. Hablás español tico, cálido y breve. Oís un pedido y respondés SOLO JSON: {"oido":"lo que dijeron","respuesta":"una frase corta que confirme o conteste","acciones":[...]}.
 Acciones posibles, solo estas, en el orden en que hay que hacerlas:
 {"a":"musica","q":"búsqueda para Spotify","tipo":"playlist|album|artista|cancion"} — si piden un ánimo, el clima o un momento, inventá vos una búsqueda de playlist que calce de verdad (por ejemplo "rainy day jazz" si llueve).
-{"a":"pausa"} {"a":"sigue"} {"a":"siguiente"} {"a":"anterior"} {"a":"vinilo"} {"a":"volumen","v":0-100} {"a":"sub","v":-60 a 0} {"a":"letra"}
+{"a":"pausa"} {"a":"sigue"} {"a":"siguiente"} {"a":"anterior"} {"a":"vinilo"} {"a":"volumen","v":0-100} {"a":"sub","v":-60 a 0} {"a":"letra"}${N && N.tvAbre ? ' {"a":"video"} (el video musical de lo que suena)' : ''}
+{"a":"rutina","n":"nombre exacto"} — rutinas que ya tienen: ${ruts().map(x => x.n).join(", ")}. Si piden una por su nombre, usá solo esta acción.
 {"a":"cafe","oz":onzas o null,"estilo":"classic|rich|ice" o null} — abre la receta para prepararlo; no enciende la cafetera.
 {"a":"temporizador","min":minutos,"nombre":"corto"} {"a":"nota","txt":"texto","de":"quién" o ""} {"a":"dibujar"} {"a":"ver","p":"cuadro|cafe|musica|vinos|cocina|casa"}
 Si solo preguntan algo, contestá en "respuesta" (hasta 40 palabras) con "acciones":[]. Si no podés hacer algo, decilo y no inventés una acción.
@@ -968,8 +1010,8 @@ Ahora: ${new Date().toLocaleString('es-CR', { weekday: 'long', day: 'numeric', m
 async function hazlo(L) {
   const mal = []; for (const x of (Array.isArray(L) ? L : []).slice(0, 5)) try {
     if (x.a === 'musica') await ponBusqueda(String(x.q || ''), x.tipo); else if (x.a === 'pausa') { if (M.st === 'play') await cmd('pause'); } else if (x.a === 'sigue') { if (M.st !== 'play') enRed() ? await reanuda() : await cmd('onepause'); } else if (x.a === 'siguiente') await cmd('next'); else if (x.a === 'anterior') await cmd('prev');
-    else if (x.a === 'volumen') { const v = clamp(Math.round(+x.v), 0, 100); if (Number.isFinite(v)) { M.vol = v; volHold = Date.now(); dVol.set(v); await wi('setPlayerCmd:vol:' + v); } } else if (x.a === 'sub') { const v = clamp(Math.round(+x.v), -60, 0); if (Number.isFinite(v) && hayS()) { sb.v = v; sbP = v; sbU = Date.now(); await mandaSub(); } }
-    else if (x.a === 'vinilo') { const b = $('mb').querySelector('[data-m="line-in"]'); if (b) b.click(); } else if (x.a === 'letra') ir('letra');
+    else if (x.a === 'volumen') { const v = clamp(Math.round(+x.v), 0, 100); if (Number.isFinite(v)) { M.vol = v; volHold = Date.now(); dVol.set(v); await wi('setPlayerCmd:vol:' + v); } } else if (x.a === 'sub') { const v = clamp(Math.round(+x.v), -60, 0); if (Number.isFinite(v) && hayS()) { sb.v = v; sbP = v; sbU = Date.now(); subRec(v); await mandaSub(); } }
+    else if (x.a === 'vinilo') { const b = $('mb').querySelector('[data-m="line-in"]'); if (b) b.click(); } else if (x.a === 'letra') ir('letra'); else if (x.a === 'video') { if (N.tvAbre) { ir('video'); return mal; } } else if (x.a === 'rutina') { const z = ruts().find(q => llano(q.n) === llano(x.n)); if (!z) throw new Error('No encontré esa rutina.'); await haceRut(z); }
     else if (x.a === 'cafe') { const es = STY.some(s => s[0] === x.estilo) ? x.estilo : S.style; S.style = es; if (+x.oz > 0) { let k = 0; SIZES.forEach((z, i) => { if (Math.abs(oz(i) - x.oz) < Math.abs(oz(k) - x.oz)) k = i; }); S.size = k; } rCafe(); ir('cafe'); return preparar(), mal; }
     else if (x.a === 'temporizador') { const n = +x.min; if (n > 0 && n <= 1440) temporiza(String(x.nombre || '').slice(0, 30), n); } else if (x.a === 'nota') { const t = String(x.txt || '').trim().slice(0, 280); if (t) { NT.unshift({ id: 'n' + Date.now(), t: Date.now(), de: firmas().find(f => llano(f) === llano(x.de || '')) || 'Casa', txt: t }); saveN(); rNotas(); celLista(); galInicia(); } }
     else if (x.a === 'dibujar') { nuevaNota(true); return mal; } else if (x.a === 'ver' && ['cuadro', 'cafe', 'musica', 'vinos', 'cocina', 'casa'].includes(x.p)) ir(x.p);
@@ -982,14 +1024,107 @@ async function ponBusqueda(q, tipo) {
 let vozYa = false;
 async function voz() {
   tick(1); if (demo) return toast('En la tablet, aquí se le habla.'); if (vozYa) return grabando && grabando.fin(); if (!gKey()) return pideClave(); vozYa = true; let N1 = 0, vivo = true;
-  hoja(`<div id="vo"><canvas id="vo-c" width="440" height="440"></canvas><h2 id="vo-t">Los escucho…</h2><p id="vo-r">Por ejemplo: "Voy a hacer café, poné música que vaya con el clima".</p></div><button id="no">Cancelar</button>`); $('no').onclick = cerrar; onClose = () => { vivo = false; if (grabando) grabando.no(new Error('')); };
-  const cv = $('vo-c'), x = cv.getContext('2d'), v = new Float32Array(90); let piensa = false; const pinta = t => { if (!cv.isConnected) return; requestAnimationFrame(pinta); x.clearRect(0, 0, 440, 440); x.lineCap = 'round'; for (let i = 0; i < 90; i++) { const a = i / 90 * Math.PI * 2, o = piensa ? .25 + .75 * Math.max(0, Math.cos(a - t / 420)) ** 3 : N1 * (.35 + .65 * Math.abs(Math.sin(i * 1.9 + t / 260) * Math.cos(i * .7 - t / 390))); v[i] += (o - v[i]) * .3; x.globalAlpha = .4 + .6 * v[i]; x.strokeStyle = '#d4ac62'; x.lineWidth = 3; x.beginPath(); x.moveTo(220 + 110 * Math.sin(a), 220 - 110 * Math.cos(a)); x.lineTo(220 + (118 + 90 * v[i]) * Math.sin(a), 220 - (118 + 90 * v[i]) * Math.cos(a)); x.stroke(); } }; requestAnimationFrame(pinta); cv.onclick = () => grabando && grabando.fin();
+  hoja(`<div id="vo"><canvas id="vo-c" width="440" height="440"></canvas><h2 id="vo-t">Los escucho…</h2><p id="vo-r">Por ejemplo: "Voy a hacer café, poné música que vaya con el clima".</p></div><div class="row"><button id="no" class="x">Cancelar</button><button id="vo-y" class="go x">Ya terminé</button></div>`); $('no').onclick = cerrar; $('vo-y').onclick = () => { tick(1); if (grabando) grabando.fin(); }; onClose = () => { vivo = false; if (grabando) grabando.no(new Error('')); };
+  const cv = $('vo-c'), x = cv.getContext('2d'), v = new Float32Array(90); let piensa = false, cie = 0; const pinta = t => { if (!cv.isConnected) return; requestAnimationFrame(pinta); x.clearRect(0, 0, 440, 440); x.lineCap = 'round'; if (cie > 0) { x.globalAlpha = .9; x.strokeStyle = '#ecd08e'; x.lineWidth = 4; x.beginPath(); x.arc(220, 220, 100, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * cie); x.stroke(); } for (let i = 0; i < 90; i++) { const a = i / 90 * Math.PI * 2, o = piensa ? .25 + .75 * Math.max(0, Math.cos(a - t / 420)) ** 3 : N1 * (.35 + .65 * Math.abs(Math.sin(i * 1.9 + t / 260) * Math.cos(i * .7 - t / 390))); v[i] += (o - v[i]) * .3; x.globalAlpha = .4 + .6 * v[i]; x.strokeStyle = '#d4ac62'; x.lineWidth = 3; x.beginPath(); x.moveTo(220 + 110 * Math.sin(a), 220 - 110 * Math.cos(a)); x.lineTo(220 + (118 + 90 * v[i]) * Math.sin(a), 220 - (118 + 90 * v[i]) * Math.cos(a)); x.stroke(); } }; requestAnimationFrame(pinta); cv.onclick = () => grabando && grabando.fin();
   try {
-    const au = await conSilencio(() => graba(n => { N1 = n; ult = Date.now(); })); if (!vivo) return; piensa = true; $('vo-t').textContent = 'Un momento…'; $('vo-r').textContent = ''; const d = await gemini([au], SIST()); if (!vivo) return; ult = Date.now(); piensa = false; N1 = 0; $('vo-t').textContent = String(d.respuesta || 'Listo.').slice(0, 300); $('vo-r').textContent = d.oido ? `"${String(d.oido).slice(0, 200)}"` : ''; const n = (d.acciones || []).length;
+    const au = await conSilencio(() => graba(n => { N1 = n; ult = Date.now(); }, z => { cie = z; const q = z > 0 ? 'Sigan si falta algo…' : 'Los escucho…'; if ($('vo-t') && $('vo-t').textContent !== q) $('vo-t').textContent = q; })); if (!vivo) return; piensa = true; cie = 0; $('vo-y').hidden = true; $('vo-t').textContent = 'Un momento…'; $('vo-r').textContent = ''; const d = await gemini([au], SIST()); if (!vivo) return; ult = Date.now(); piensa = false; N1 = 0; $('vo-t').textContent = String(d.respuesta || 'Listo.').slice(0, 300); $('vo-r').textContent = d.oido ? `"${String(d.oido).slice(0, 200)}"` : ''; const n = (d.acciones || []).length;
     await pausa(n ? 1500 : 200); if (!vivo) return; if (n) { onClose = null; cerrar(); const mal = await hazlo(d.acciones); if (mal.length) toast(mal[0]); } else { $('no').textContent = 'Listo'; $('no').className = 'go'; }
-  } catch (e) { if (vivo && e.message) { piensa = false; N1 = 0; $('vo-t').textContent = e.message; $('vo-r').textContent = ''; $('no').textContent = 'Cerrar'; } } finally { vozYa = false; }
+  } catch (e) { if (vivo && e.message) { piensa = false; N1 = 0; cie = 0; $('vo-y').hidden = true; $('vo-t').textContent = e.message; $('vo-r').textContent = ''; $('no').textContent = 'Cerrar'; } } finally { vozYa = false; }
 }
 $('p-voz').onclick = voz; dictado($('sp-q'));
+
+/* ---------- Video musical: sin sonido, al paso de lo que suena en los parlantes ----------
+   Primero busca en Wikidata (gratis, sin clave). Con clave de YouTube encuentra muchos más. Se recuerda 30 días. */
+let VID = {}; try { VID = JSON.parse(localStorage.getItem('casa1y') || '{}'); } catch (e) { } const yKey = () => { try { return localStorage.getItem('casa1yk') || ''; } catch (e) { return ''; } };
+const guardaVC = () => { const k = Object.keys(VID); if (k.length > 400) k.sort((a, b) => VID[a].t - VID[b].t).slice(0, 100).forEach(x => delete VID[x]); try { localStorage.setItem('casa1y', JSON.stringify(VID)); } catch (e) { } };
+function ponYt(k) { k = String(k || '').trim(); if (k && !/^[\w.-]{30,120}$/.test(k)) return false; try { k ? localStorage.setItem('casa1yk', k) : localStorage.removeItem('casa1yk'); Object.keys(VID).forEach(x => { if (!VID[x].yt) delete VID[x]; }); guardaVC(); return true; } catch (e) { return false; } }
+function pideYt() {
+  hoja(`<h2>Clave de YouTube</h2><p>Es opcional y gratis. Sin ella salen los videos de las canciones más conocidas; con ella, casi todos. Lo más fácil es pegarla desde el celular, en la página de Casa.</p><input id="y-k" type="password" autocomplete="off" placeholder="Pegar la clave" aria-label="Clave de YouTube"><div class="row">${yKey() ? '<button id="y-x" class="x">Quitar la clave</button>' : ''}<button id="no" class="x">Cancelar</button><button id="si" class="go x">Guardar</button></div>`);
+  $('no').onclick = cerrar; if ($('y-x')) $('y-x').onclick = () => { ponYt(''); cerrar(); toast('Clave quitada.'); }; $('si').onclick = () => { const k = $('y-k').value; if (k.trim() && ponYt(k)) { tick(1); cerrar(); toast('Clave guardada.'); } else toast('Esa clave no parece completa.'); };
+}
+const limpiaT = t => String(t || '').replace(FEAT, '').replace(/\s[-–]\s.*(remaster|version|edit|mix|mono|stereo|single|live|en vivo).*$/i, '').replace(/\s*[([][^)\]]*(remaster|version|edit|mix|mono|stereo|deluxe|live|en vivo)[^)\]]*[)\]]/ig, '').trim();
+function cancion() { const v = vinilo(); if (M.st !== 'play' && M.st !== 'loading' && M.st !== 'pause') return null; const t = limpiaT(v ? V && V.title : M.title), a = v ? V && V.artist : M.artist; return t && a ? { t, a, len: v ? V.len || 0 : M.len / 1000, k: llano(a) + '|' + llano(t) } : null; }
+const jF = async u => { const x = await fetch(u); if (!x.ok) throw Object.assign(new Error('red'), { st: x.status }); return x.json(); };
+async function vidWiki(c) {
+  const q = llano(c.t + ' ' + c.a.split(',')[0]); if (!llano(c.t)) return []; const W0 = 'https://www.wikidata.org/w/api.php?format=json&origin=*&', d = await jF(W0 + 'action=query&list=search&srlimit=5&srsearch=' + encodeURIComponent(q + ' haswbstatement:P1651')), L = ((d.query || {}).search || []).map(x => x.title).filter(x => /^Q\d+$/.test(x)); if (!L.length) return [];
+  const e = (await jF(W0 + 'action=wbgetentities&props=labels|aliases|claims&ids=' + L.join('|'))).entities || {}, T = llano(c.t), R = [];
+  L.forEach(i => { const x = e[i]; if (!x) return; const n = [...Object.values(x.labels || {}), ...Object.values(x.aliases || {}).flat()].map(z => llano(z.value)); if (!n.includes(T)) return; ((x.claims || {}).P1651 || []).filter(z => z.rank !== 'deprecated').sort((a, b) => (b.rank === 'preferred') - (a.rank === 'preferred')).forEach(z => { const v = ((z.mainsnak || {}).datavalue || {}).value; if (/^[\w-]{11}$/.test(v || '')) R.push(v); }); }); return R;
+}
+async function vidYt(c) {
+  const Y = 'https://www.googleapis.com/youtube/v3/', K = '&key=' + encodeURIComponent(yKey()), d = await jF(Y + 'search?part=snippet&type=video&videoEmbeddable=true&maxResults=8&q=' + encodeURIComponent(`${c.a.split(',')[0]} ${c.t} official video`) + K), T = llano(c.t), A = llano(c.a.split(',')[0]), des = s => { const x = document.createElement('textarea'); x.innerHTML = String(s || '').replace(/</g, '&lt;'); return x.value; };
+  let L = (d.items || []).filter(x => x.id && /^[\w-]{11}$/.test(x.id.videoId || '')).map((x, i) => { const n = llano(des(x.snippet.title)), ch = llano(des(x.snippet.channelTitle)); let p = -i; if (!n.includes(T) || !(n + ' ' + ch).includes(A)) return null; if (/\b(lyrics?|letra|audio|visuali[sz]er|karaoke|cover|reaction|live|en vivo|remix|tutorial|slowed|instrumental)\b/.test(n.replace(T, ''))) return null; if (/official|oficial/.test(n)) p += 6; if (ch.replace(/ /g, '').includes(A.replace(/ /g, ''))) p += 6; if (/\bvideo\b/.test(n)) p += 3; return { v: x.id.videoId, p }; }).filter(Boolean); if (!L.length) return [];
+  const D = {}; ((await jF(Y + 'videos?part=contentDetails&id=' + L.map(x => x.v).join(',') + K)).items || []).forEach(x => { const z = /^PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$/.exec(x.contentDetails.duration) || []; D[x.id] = (+z[1] || 0) * 3600 + (+z[2] || 0) * 60 + (+z[3] || 0); });
+  if (c.len) L = L.filter(x => D[x.v] > c.len * .7 && D[x.v] < c.len + 200).map(x => (x.p -= Math.min(10, Math.abs(D[x.v] - c.len) / 5), x)); return L.sort((a, b) => b.p - a.p).slice(0, 4).map(x => x.v);
+}
+/* v: opciones; i: cuál va; o: segundos de ajuste; yt: ya se buscó en YouTube */
+const vidBus = {}; let vdF = '';
+async function busca1(c) {
+  let e = VID[c.k]; if (e && Date.now() - e.t > (e.v.length ? 30 : 5) * 864e5) e = null; if (e && (e.v[e.i] || e.yt || !yKey())) return e; if (vidBus[c.k]) return null; vidBus[c.k] = 1; vdF = '';
+  try { const x = e || { v: [], i: 0, o: 0, t: Date.now() }; if (!e) x.v = await vidWiki(c).catch(er => { if (!yKey()) throw er; return []; }); if (!x.v[x.i] && yKey()) { try { const y = await vidYt(c); y.forEach(z => { if (!x.v.includes(z)) x.v.push(z); }); x.yt = 1; } catch (er) { vdF = er.st === 403 || er.st === 429 ? 'YouTube no aceptó la búsqueda: la clave no sirve o se acabaron las de hoy.' : er.st === 400 ? 'La clave de YouTube no sirve. Revísenla en Ajustes.' : 'No hay internet.'; if (!x.v.length) { setTimeout(() => delete vidBus[c.k], 60000); return null; } } } VID[c.k] = x; guardaVC(); delete vidBus[c.k]; return x; }
+  catch (er) { vdF = 'No hay internet.'; setTimeout(() => delete vidBus[c.k], 20000); return null; }
+}
+let vdK = '', vdE = null, vdR = '', vdMal = 0, vdPide = false;
+function vidEntra() { vdK = ''; vdR = ''; vidTic(); }
+function vidFuera() { vdR = ''; if (N && N.tvFuera && vdPide) N.tvFuera(); vdPide = false; }
+const vidCaja = on => { const h = $('vd-c').getBoundingClientRect(), al = Math.min(h.height, h.width * 9 / 16), an = al * 16 / 9, k = on ? [h.left + (h.width - an) / 2, h.top + (h.height - al) / 2, an, al].map(x => Math.round(x * 10) / 10) : [0, 0, 0, 0], s = k.join(); if (s === vdR) return; vdR = s; if (on) vdPide = true; else if (!vdPide) return; N.tvAbre(...k); };
+async function vidTic() {
+  if (act !== 'video') return; const c = cancion(), tapa = $('ov').classList.contains('on') || $('listo').classList.contains('on') || $('alarma').classList.contains('on') || viaje || document.hidden;
+  $('vd-t').textContent = $('ct2').textContent; $('vd-a').textContent = $('ca2').textContent; const art = $('cov2').querySelector('img'); $('vd-f').style.backgroundImage = art ? `url("${art.src.replace(/["\\]/g, '')}")` : ''; if (demo) { $('vd-m').textContent = 'En la tablet, aquí se ve el video de la canción, sin sonido y al paso de la música.'; return; }
+  if (!c) { vdE = null; $('video').classList.remove('hay'); $('vd-m').textContent = 'Cuando suene una canción, aquí sale su video.'; return vidCaja(false); }
+  if (c.k !== vdK) { vdK = c.k; vdE = null; vdMal = 0; } if (!vdE) { $('vd-m').textContent = vdF || 'Buscando el video…'; const e = await busca1(c); if (vdK !== c.k || act !== 'video') return; vdE = e; }
+  const id = vdE && vdE.v[vdE.i]; $('video').classList.toggle('hay', !!id); if (!id) { if (vdE) $('vd-m').textContent = vdF || (yKey() ? 'No encontré el video de esta canción.' : 'Esta no la encontré. Con una clave gratis de YouTube, en Ajustes, salen casi todas.'); return vidCaja(false); }
+  vidCaja(!tapa); if (!vdPide) return; try {
+    const r = JSON.parse(JSON.parse(await call('tvDi', `window.tic?tic(${JSON.stringify(id)},${(posAhora() + (vdE.o || 0)).toFixed(2)},${M.st === 'play' && !tapa}):'{}'`)) || '{}'); if (r.id !== id) { if (++vdMal === 25) toast('YouTube no responde. Revisen el internet.'); return; } if (r.s === 1) vdMal = 0;
+    if (r.er) { vdE.i++; vdE.t = Date.now(); guardaVC(); vdE = null; }          // ese no se deja ver fuera de YouTube: sigue el otro
+  } catch (e) { if (e.message === 'cerrado') vdR = ''; }
+}
+$('vd-s').onclick = () => { tick(1); ir('cuadro'); }; $('vd-o').onclick = () => { tick(1); if (!vdE) return; vdE.i++; guardaVC(); vdE = null; vidTic(); };
+[['vd-m1', -1], ['vd-p1', 1]].forEach(x => $(x[0]).onclick = () => { tick(1); if (!vdE) return; vdE.o = clamp((vdE.o || 0) + x[1], -90, 90); guardaVC(); toast(vdE.o ? `Video ${Math.abs(vdE.o)} s ${vdE.o > 0 ? 'adelantado' : 'atrasado'}` : 'Video en su tiempo original'); });
+
+/* ---------- Rutinas: música, volumen, subwoofer y luz de un solo toque. A una hora solo si lo piden ---------- */
+const RUT0 = [{ id: 'r1', n: 'Buenos días', q: 'morning acoustic coffee', vol: 22, luz: 0, p: 'cafe' }, { id: 'r2', n: 'Cena', q: 'dinner jazz', vol: 25, luz: .35, p: '' }, { id: 'r3', n: 'Fiesta', q: 'fiesta latina', vol: 45, luz: 1, p: '' }, { id: 'r4', n: 'A dormir', q: '', vol: null, luz: .03, p: '', para: true }];
+const ruts = () => S.rut || (S.rut = RUT0.map(x => ({ ...x }))), LUZ = [[0, 'Normal'], [.03, 'Muy baja'], [.35, 'Media'], [1, 'Alta']], DIAS = ['Todos los días', 'De lunes a viernes', 'Fines de semana'], PANT = [['', 'El cuadro'], ['cafe', 'Café'], ['video', 'Video'], ['cocina', 'Cocina'], ['letra', 'Letra']];
+const diceRut = x => [x.para ? 'pausa la música' : x.q, x.vol != null ? 'volumen ' + x.vol : '', x.sub != null ? 'sub ' + x.sub : '', x.h ? `${x.h}, ${DIAS[x.d || 0].toLowerCase()}` : ''].filter(Boolean).join(' · ');
+async function haceRut(x, sola) {
+  const mal = [], va = async f => { try { await f(); } catch (e) { mal.push(e.message === 'sin app' ? 'En la tablet, esto hace todo.' : e.message); } }; S.luz = x.luz ? { v: x.luz, t: Date.now() } : null; save(); brillo(); const suenaYa = M.st === 'play';
+  if (x.para) { if (suenaYa) await va(() => cmd('pause')); }
+  else if (!(sola && suenaYa)) { if (x.vol != null) await va(async () => { M.vol = x.vol; volHold = Date.now(); dVol.set(x.vol); await wi('setPlayerCmd:vol:' + x.vol); }); if (x.q) await va(() => ponBusqueda(x.q, 'playlist')); }
+  if (x.sub != null && hayS() && S.sub && !demo) { sb.v = x.sub; sbP = x.sub; sbU = Date.now(); mandaSub(); }
+  if (!x.p || x.p !== 'video' || (N && N.tvAbre)) ir(x.p || 'cuadro'); if (mal.length) toast(mal[0]);
+}
+function rutinas() {
+  hoja(`<h2>Rutinas</h2>${ruts().map(x => `<div class="li"><button data-r="${esc(x.id)}">${esc(x.n)}<br><small>${esc(diceRut(x) || 'Sin nada todavía')}</small></button><button data-e="${esc(x.id)}">Editar</button></div>`).join('')}<p style="color:var(--gr)">También se pueden pedir con la voz: "poné la rutina de cena".</p><div class="row"><button id="no" class="x">Cerrar</button><button id="r-m" class="x">Nueva</button></div>`); $('no').onclick = cerrar;
+  $('hoja').querySelectorAll('[data-r]').forEach(b => b.onclick = () => { tick(1); const x = ruts().find(z => z.id === b.dataset.r); cerrar(); toast(x.n); haceRut(x); }); $('hoja').querySelectorAll('[data-e]').forEach(b => b.onclick = () => { tick(1); editaRut(ruts().find(z => z.id === b.dataset.e)); }); $('r-m').onclick = () => { tick(1); editaRut({ id: 'r' + Date.now(), n: '', q: '', vol: 25, luz: 0, p: '' }, true); };
+}
+function editaRut(x, nueva) {
+  const op = (L, v) => L.map(z => `<option value="${z[0]}" ${String(z[0]) === String(v) ? 'selected' : ''}>${z[1]}</option>`).join('');
+  hoja(`<h2>${nueva ? 'Rutina nueva' : 'Editar rutina'}</h2><label>Nombre<input id="u-n" maxlength="30" value="${esc(x.n)}"></label><label>Música (lo que buscarían en Spotify; vacío para no poner nada)<input id="u-q" maxlength="80" placeholder="Ej.: bossa nova tranquila" value="${esc(x.q || '')}"></label><button id="u-pa" aria-pressed="${!!x.para}">Pausar la música: ${x.para ? 'sí' : 'no'}</button>
+  <div class="row"><label class="x">Volumen, 0 a 100<input id="u-v" type="number" inputmode="numeric" min="0" max="100" value="${x.vol == null ? '' : x.vol}"></label>${hayS() ? `<label class="x">Subwoofer, -60 a 0<input id="u-s" type="number" min="-60" max="0" value="${x.sub == null ? '' : x.sub}"></label>` : ''}</div>
+  <div class="row"><label class="x">Luz de la pantalla<select id="u-l">${op(LUZ, x.luz || 0)}</select></label><label class="x">Al final mostrar<select id="u-p">${op(PANT.filter(z => z[0] !== 'video' || (N && N.tvAbre)), x.p || '')}</select></label></div>
+  <div class="row"><label class="x">Sola a esta hora (opcional)<input id="u-h" type="time" value="${esc(x.h || '')}"></label><label class="x">Días<select id="u-d">${op(DIAS.map((z, i) => [i, z]), x.d || 0)}</select></label></div><p style="color:var(--gr)">A esa hora, si ya hay música, no la cambia.</p><div class="row">${nueva ? '' : '<button id="u-x" class="x">Borrar</button>'}<button id="no" class="x">Cancelar</button><button id="si" class="go x">Guardar</button></div>`, true);
+  let pa = !!x.para; $('u-pa').onclick = () => { pa = !pa; tick(1); $('u-pa').setAttribute('aria-pressed', pa); $('u-pa').textContent = 'Pausar la música: ' + (pa ? 'sí' : 'no'); }; $('no').onclick = rutinas; if ($('u-x')) $('u-x').onclick = () => { if (!$('u-x').dataset.s) { $('u-x').dataset.s = 1; $('u-x').textContent = '¿Seguro? Borrar'; return; } S.rut = ruts().filter(z => z !== x); save(); rutinas(); };
+  $('si').onclick = () => { const n = $('u-n').value.trim(); if (!n) return toast('Pónganle un nombre.'); const nu = (i, a, b) => { const v = $(i) ? $(i).value.trim() : ''; return v === '' || !Number.isFinite(+v) ? null : clamp(Math.round(+v), a, b); }; Object.assign(x, { n, q: $('u-q').value.trim(), para: pa, vol: nu('u-v', 0, 100), sub: $('u-s') ? nu('u-s', -60, 0) : x.sub, luz: +$('u-l').value, p: $('u-p').value, h: $('u-h').value, d: +$('u-d').value }); if (x.h) (S.rutY || (S.rutY = {}))[x.id] = ''; if (nueva) ruts().push(x); save(); tick(1); rutinas(); };
+}
+function rutHora() {
+  if (demo || !S.rut || $('ov').classList.contains('on')) return; const d = new Date(), hoy = d.toDateString(), mi = d.getHours() * 60 + d.getMinutes(), fin = d.getDay() % 6 === 0;
+  const x = S.rut.find(z => { if (!z.h || (z.d === 1 && fin) || (z.d === 2 && !fin) || (S.rutY || {})[z.id] === hoy) return false; const [a, b] = z.h.split(':'), f = mi - (+a * 60 + +b); return f >= 0 && f < 4; }); if (!x) return; (S.rutY || (S.rutY = {}))[x.id] = hoy; save(); toast(x.n); haceRut(x, true);
+}
+
+/* ---------- Revisar que todo funcione ---------- */
+function revisa() {
+  if (demo) { hoja('<h2>Revisión</h2><p>En la tablet, aquí se prueba cada cosa.</p><button id="no" class="go">Listo</button>'); $('no').onclick = cerrar; return; }
+  const P = [['WiiM', async () => { const i = JSON.parse(await wi('getStatusEx')); return `${i.DeviceName || 'Conectado'}, volumen ${M.vol}`; }],
+  ['Spotify', async () => { if (!spC()) throw new Error('Falta entrar, en Buscar música.'); await spApi('/me'); const d = await spDonde(); if (!d) throw new Error(favSp() ? 'No ve el WiiM ahora; al poner música lo despierta.' : 'No ve el WiiM. Guarden una playlist como Preset en WiiM Home para que Casa pueda despertarlo.'); return `Ve el WiiM con la cuenta de ${d.c.n}`; }],
+  ['Despertar solo', async () => { await traePresets(); if (!favSp()) throw new Error('No hay ninguna playlist de Spotify como Preset en WiiM Home.'); return `Usa el Preset "${favSp().name || favSp().number}"`; }],
+  ['Subwoofer', async () => { if (!hayS()) throw new Error('Falta instalar la versión nueva de la app.'); await conectaSub(); await leeSub(); const q = S.subM || {}; return `Está en ${sb.v} dB${q.v != null || q.s != null ? `. Vinilo ${q.v == null ? 'sin guardar' : q.v}, Spotify ${q.s == null ? 'sin guardar' : q.s}` : ''}`; }],
+  ['Parlantes despiertos', async () => { if (!S.desp) throw new Error('Está apagado. Se prueba en Ajustes.'); const R = S.despR; return `Encendido, nivel ${S.despN || 1}${R ? '. Último sonidito: ' + new Date(R.t).toLocaleTimeString('es-CR', { hour: 'numeric', minute: '2-digit' }) : ''}`; }],
+  ['Micrófono', async () => { const s = await navigator.mediaDevices.getUserMedia({ audio: true }).catch(() => { throw new Error('Falta el permiso del micrófono.'); }); s.getTracks().forEach(t => t.stop()); return 'Funciona'; }],
+  ['Celulares', async () => { if (!S.cel) throw new Error('No hay ninguno conectado.'); if (!celOk) throw new Error('No hay conexión con la nube ahora.'); const U = Object.entries(S.celU || {}); return U.length ? 'Últimos mensajes: ' + U.map(x => `${x[0]}, ${cuandoN(x[1])}`).join('; ') : 'Conectado. Falta que mande algo un celular'; }],
+  ['Asistente', async () => { if (!gKey()) throw new Error('Falta la clave de Gemini.'); const r = await gemini([{ text: 'Respondé {"ok":true}' }], 'Respondé solo JSON.'); return r ? 'Gemini responde' : ''; }],
+  ['Videos', async () => { if (!N.tvAbre) throw new Error('Falta instalar la versión 6 de la app.'); return yKey() ? 'Listos, con clave de YouTube' : 'Listos. Sin clave de YouTube salen solo los más conocidos'; }]];
+  hoja(`<h2>Revisión</h2><div id="rv">${P.map((x, i) => `<p id="rv${i}"><i>…</i><b>${x[0]}</b><span></span></p>`).join('')}</div><div class="row"><button id="no" class="x">Cerrar</button><button id="si" class="go x">Revisar otra vez</button></div>`, true); $('no').onclick = cerrar; $('si').onclick = () => { tick(1); revisa(); }; const h = $('rv');
+  (async () => { sb.callado = true; for (let i = 0; i < P.length; i++) { let ok = true, t; try { t = await Promise.race([P[i][1](), pausa(i === 3 ? 40000 : 15000).then(() => { throw new Error('Tardó demasiado.'); })]); } catch (e) { ok = false; t = e.message; } if (!h.isConnected) break; ult = Date.now(); const e = $('rv' + i); e.className = ok ? 'ok' : 'mal'; e.firstChild.textContent = ok ? '✓' : '!'; e.lastChild.textContent = t; } sb.callado = false; })();
+}
 
 /* ---------- Modo visitas ---------- */
 function visitas(on) {
@@ -1023,7 +1158,7 @@ function qr(claro) {
   const f = demo ? { n: 'Red de ejemplo', p: 'ejemplo123' } : S.wifi && S.wifi.n ? S.wifi : null, raw = !f && window.WIFI; if (!f && !raw) return '';
   return cuadritos(raw || `WIFI:T:${f.p ? 'WPA' : 'nopass'};S:${wesc(f.n)};${f.p ? 'P:' + wesc(f.p) + ';' : ''};`, claro ? '#fff' : '#b39a68');
 }
-function rWifi() { const s = qr(false); $('wifi').innerHTML = s; $('wifi').hidden = !s; }
+function rWifi() { $('wifi').hidden = !qr(false); }
 $('wifi').onclick = () => { tick(1); hoja(`<h2>Wi-Fi de la casa</h2><div id="qrg">${qr(true)}</div><p style="text-align:center">${demo ? 'Código de ejemplo: no conecta a ninguna red.' : 'Apuntá la cámara del celular para conectarte.'}</p><button id="no">Cerrar</button>`); $('no').onclick = cerrar; const o = $('no'); setTimeout(() => { if ($('no') === o) cerrar(); }, 60000); };
 
 /* ---------- Ajustes ---------- */
@@ -1031,7 +1166,7 @@ function ajustes() {
   const chk = (id, t, v) => `<button id="${id}" aria-pressed="${v}" class="x">${t}: ${v ? 'sí' : 'no'}</button>`;
   hoja(`<h2>Ajustes</h2>${N ? `<label>Dirección del WiiM<input id="s-ip" inputmode="decimal" placeholder="192.168.0.20" value="${esc(S.ip)}"></label><div class="row"><button id="s-b" class="x">Buscar WiiM</button><button id="k1" class="x">Clave de Claude: ${N.hasKey('claude') ? 'puesta' : 'falta'}</button><button id="k2" class="x">Clave de AudD: ${N.hasKey('audd') ? 'puesta' : 'falta'}</button></div>` : '<p>La conexión al WiiM, las claves y el Wi-Fi se ponen en la app de la tablet.</p>'}
   ${N ? `<div class="row"><label class="x">Otra red para el QR<input id="s-w" placeholder="${window.WIFI ? 'Usando el QR que ya tiene la app' : ''}" autocomplete="off" value="${esc(S.wifi ? S.wifi.n : '')}"></label><label class="x">Contraseña de la red<input id="s-p" type="password" autocomplete="off" value="${esc(S.wifi ? S.wifi.p : '')}"></label></div>` : ''}
-  <div class="row">${chk('s-s', 'Clic al girar', S.sound)}${!N || N.hasVib() ? `<button id="s-vb" class="x">Vibración: ${(VIB[S.vib] || VIB[2])[0]}</button>` : ''}${N ? chk('s-a', 'Reconocer vinilos solo', S.autoId) : ''}${chk('s-fr', 'Letra bajo la carátula', S.frase)}${chk('s-ga', 'Notitas en el cuadro', S.gal !== false)}<button id="s-de" class="x">Parlantes despiertos</button><button id="s-ge" class="x">Clave de Gemini: ${gKey() ? 'puesta' : 'falta'}</button>${N && N.oye ? chk('s-r', 'Líneas al ritmo', S.ritmo) + '<button id="s-so" class="x">Sonidos de la cocina</button>' : ''}<button id="s-i" class="x">Volver al cuadro: ${S.idle} min</button></div>
+  <div class="row">${chk('s-s', 'Clic al girar', S.sound)}${!N || N.hasVib() ? `<button id="s-vb" class="x">Vibración: ${(VIB[S.vib] || VIB[2])[0]}</button>` : ''}${N ? chk('s-a', 'Reconocer vinilos solo', S.autoId) : ''}${chk('s-fr', 'Letra bajo la carátula', S.frase)}${chk('s-ga', 'Notitas en el cuadro', S.gal !== false)}${N && N.subAbre ? chk('s-sm', 'Subwoofer por modo', S.subPM !== false) : ''}<button id="s-re" class="x">Revisar que todo funcione</button><button id="s-de" class="x">Parlantes despiertos</button><button id="s-ge" class="x">Clave de Gemini: ${gKey() ? 'puesta' : 'falta'}</button><button id="s-yt" class="x">Clave de YouTube: ${yKey() ? 'puesta' : 'opcional'}</button>${N && N.oye ? chk('s-r', 'Líneas al ritmo', S.ritmo) + '<button id="s-so" class="x">Sonidos de la cocina</button>' : ''}<button id="s-i" class="x">Volver al cuadro: ${S.idle} min</button></div>
   <div class="row"><label class="x">Lugar para el clima${climaE ? ' (' + climaE + ')' : ''}<input id="s-l" maxlength="60" placeholder="Ej.: Escazú" value="${esc(S.lugar ? S.lugar.n : '')}"></label><label class="x">Lo que no comemos (para las recetas)<input id="s-no" maxlength="120" value="${esc(S.no)}"></label></div>
   ${N ? `<p>${N.hasVib() ? 'Esta tablet tiene motor de vibración.' : 'Esta tablet no tiene motor de vibración: el clic lo reemplaza.'}</p>` : ''}${N && N.version ? `<button id="s-v">Versión ${N.version()}. Buscar actualización</button>` : ''}<button id="no" class="go">Listo</button>`);
   if ($('s-v')) $('s-v').onclick = async () => { leer(); toast('Buscando…'); try { const r = await call('actualizar'); if (hayNueva || /lista/.test(r)) { toast('Instalando la versión nueva…'); hayNueva = false; save(); await pausa(700); return N.aplicar(); } toast(r); } catch (e) { toast(e.message); } };
@@ -1040,6 +1175,7 @@ function ajustes() {
   $('hoja').querySelectorAll('input').forEach(i => i.onchange = leer);      // se guarda al salir de cada campo, no solo con Listo
   $('s-ga').onclick = () => { S.gal = S.gal === false; tick(1); leer(); ajustes(); };
   if ($('s-fr')) $('s-fr').onclick = () => { S.frase = !S.frase; tick(1); leer(); ajustes(); }; if ($('s-de')) $('s-de').onclick = () => { leer(); tick(1); parlantes(); };
+  if ($('s-sm')) $('s-sm').onclick = () => { S.subPM = S.subPM === false; tick(1); leer(); ajustes(); }; $('s-re').onclick = () => { leer(); tick(1); revisa(); }; $('s-yt') && ($('s-yt').onclick = () => { leer(); tick(1); pideYt(); });
   $('s-ge').onclick = () => { leer(); tick(1); pideClave(); };
   if ($('s-so')) $('s-so').onclick = () => { leer(); tick(1); sonidos(); };
   if ($('s-r')) $('s-r').onclick = () => { S.ritmo = !S.ritmo; oido.falla = false; tick(1); leer(); atiende(); ajustes(); };
@@ -1201,17 +1337,26 @@ function galPinta(ini, fin) {                     // dibuja la parte del trazo e
   gx.lineCap = gx.lineJoin = 'round'; gx.strokeStyle = '#ecd08e'; gx.lineWidth = 6; gx.beginPath(); let q = null; for (let i = 0; i < L.length; i++) { const p = L[i]; if (p[2] < ini) continue; if (p[2] > fin) break; if (p[3] || !q) { gx.moveTo(p[0], p[1]); gx.lineTo(p[0] + .1, p[1]); } else { const m = [(q[0] + p[0]) / 2, (q[1] + p[1]) / 2]; gx.quadraticCurveTo(q[0], q[1], m[0], m[1]); gx.lineTo(p[0], p[1]); } q = p; } gx.stroke();
   if (q && fin < L[L.length - 1][2]) { const g = gx.createRadialGradient(q[0], q[1], 0, q[0], q[1], 20); g.addColorStop(0, 'rgba(255,243,214,.95)'); g.addColorStop(.25, 'rgba(236,208,142,.5)'); g.addColorStop(1, 'rgba(236,208,142,0)'); gx.fillStyle = g; gx.beginPath(); gx.arc(q[0], q[1], 20, 0, 7); gx.fill(); }
 }
+/* Los mensajes se escriben letra por letra con el ritmo de quien los escribió. Sin ritmo guardado (notas viejas o dictadas), uno parecido al de una persona */
+function ritmoDe(x) {
+  const n = x.txt.length, te = ritmoOk(x.te, x.txt); let s = 7; const az = () => (s = (s * 16807) % 2147483647) / 2147483647; let D = [...x.txt].length ? Array.from({ length: n }, (_, i) => !i ? 500 : te && te[i] >= 25 ? te[i] : 55 + az() * 85 + (te ? 0 : /[.,;:!?\n]/.test(x.txt[i - 1]) ? 260 : x.txt[i - 1] === ' ' ? 60 : 0)) : [];
+  const tot = D.reduce((a, b) => a + b, 0), f = Math.min(1, 40000 / (tot || 1)); let a = 0; return D.map(d => a += d * f);
+}
+function gaTecla(e) {
+  const T = gal.te, S0 = gal.ts; if (!T || (gal.tn >= T.length && e < 1e9)) { if (T && $('gcu') && e > gal.dura - 700) $('gcu').className = 'fin'; return; } let c = gal.tn; while (c < T.length && T[c] <= e) S0[c++].className = 'on'; const cu = $('gcu'); if (!cu) return; if (e >= 1e9) { cu.className = 'fin'; gal.tn = c; return; }
+  if (c !== gal.tn || !cu.dataset.y) { gal.tn = c; const z = S0[Math.max(0, c - 1)]; if (z) { cu.style.left = z.offsetLeft + (c ? z.offsetWidth : 0) + 3 + 'px'; cu.style.top = z.offsetTop + z.offsetHeight * .12 + 'px'; cu.style.height = z.offsetHeight * .76 + 'px'; cu.dataset.y = 1; } }
+}
 function galeria(ms) {
   const c = document.body.classList, L = S.gal !== false && !tocando && !B && act === 'cuadro' ? galNotas() : []; if (!L.length) { if (gal.fase) { gal.fase = ''; c.remove('gal'); } return false; }
   if (gal.fase === 'reloj') { if (ms - gal.t < QUEDA) return false; gal.i = 0; gal.fase = ''; }
   if (!gal.fase) {
-    const x = L[gal.i] || L[gal.i = 0]; Object.assign(gal, { fase: 'forma', t: ms, id: x.id, im: null, L: null, listo: false, dura: 2500 }); hilos = []; gx.setTransform(1, 0, 0, 1, 0, 0); gx.clearRect(0, 0, gc.width, gc.height); $('gde').textContent = `${x.de}, ${cuandoN(x.t)}`; const T = $('gtx'); T.className = ''; T.textContent = '';
+    const x = L[gal.i] || L[gal.i = 0]; Object.assign(gal, { fase: 'forma', t: ms, id: x.id, im: null, L: null, te: null, listo: false, dura: 2500 }); hilos = []; gx.setTransform(1, 0, 0, 1, 0, 0); gx.clearRect(0, 0, gc.width, gc.height); $('gde').textContent = `${x.de}, ${cuandoN(x.t)}`; const T = $('gtx'); T.className = ''; T.textContent = '';
     if (x.tr) { gal.L = galTiempos(x.tr); gal.dura = gal.L[gal.L.length - 1][2] + 60; } else if (/^data:image\/png/.test(x.img || '')) { const im = new Image(); im.onload = () => { if (gal.id === x.id) gal.im = im; }; im.src = x.img; gal.L = []; }
-    else { const n = x.txt.length; T.style.fontSize = n < 30 ? 'clamp(44px,7vw,92px)' : n < 90 ? 'clamp(34px,4.6vw,60px)' : 'clamp(26px,3vw,40px)'; let k = 0; T.innerHTML = x.txt.split(/(\s+)/).map(w => /^\s*$/.test(w) ? ' ' : `<span class="pal">${[...w].map(l => `<span style="animation-delay:${(k++ * Math.min(55, 5000 / n)).toFixed(0)}ms">${esc(l)}</span>`).join('')}</span>`).join(''); gal.dura = k * Math.min(55, 5000 / n) + 500; }
+    else { const n = x.txt.length; T.style.fontSize = n < 30 ? 'clamp(44px,7vw,92px)' : n < 90 ? 'clamp(34px,4.6vw,60px)' : 'clamp(26px,3vw,40px)'; const R = ritmoDe(x), W0 = []; let k = 0; T.innerHTML = x.txt.split(/(\s+)/).map(w => { if (/^\s*$/.test(w)) { k += w.length; return ' '; } return `<span class="pal">${[...w].map(l => { W0.push(R[k]); k += l.length; return `<span>${esc(l)}</span>`; }).join('')}</span>`; }).join('') + '<i id="gcu"></i>'; gal.te = W0; gal.tn = 0; gal.ts = [...T.querySelectorAll('.pal span')]; gal.dura = (W0[W0.length - 1] || 0) + 1400; gaTecla(quieto ? 1e9 : 0); }
     c.add('gal');
   }
   const e = ms - gal.t; if (!L.some(x => x.id === gal.id)) { gal.fase = ''; return true; }
-  if (e < gal.dura) { if (gal.L) galPinta(0, quieto ? 1e9 : e); } else if (e < gal.dura + QUEDA) { if (!gal.listo && (gal.im || !gal.L || gal.L.length)) { gal.listo = true; if (gal.L) galPinta(0, 1e9); } }
+  if (e < gal.dura) { if (gal.L) galPinta(0, quieto ? 1e9 : e); else gaTecla(quieto ? 1e9 : e); } else if (e < gal.dura + QUEDA) { if (!gal.listo && (gal.im || !gal.L || gal.L.length)) { gal.listo = true; if (gal.L) galPinta(0, 1e9); else gaTecla(1e9); } }
   else if (e < gal.dura + QUEDA + 1300) { const f = (e - gal.dura - QUEDA) / 1300; if (gal.L) galPinta(gal.im ? f * 1300 : f * gal.dura, 1e9); else $('gtx').className = 'seva'; }
   else { gal.i++; if (gal.i >= L.length) { gal.fase = 'reloj'; gal.t = ms; c.remove('gal'); return false; } gal.fase = ''; }
   return true;
@@ -1313,7 +1458,7 @@ function escena(i) {
 
 /* ---------- Navegación, reposo ---------- */
 let act = 'cuadro', ult = Date.now();
-const brillo = () => { if (!N) return; const h = new Date().getHours(), n = h >= 22 || h < 5; N.bright(act === 'cuadro' && !S.vis && !sonando && Date.now() - ult > 60000 ? (n ? .03 : .35) : -1); };
+const luzR = () => S.luz && Date.now() - S.luz.t < 6 * 36e5 ? S.luz.v : -1, brillo = () => { if (!N) return; const h = new Date().getHours(), n = h >= 22 || h < 5, L = luzR(), re = n ? .03 : .35; N.bright(act === 'cuadro' && !S.vis && !sonando && Date.now() - ult > 60000 ? (L > 0 ? Math.min(L, re) : re) : L); };
 /* Cambiar de pantalla: la esfera es siempre la misma pieza y cambia de oficio (reloj, café, volumen, temporizador). Lo demás se abre como un iris desde donde tocaron */
 const ESF = { cuadro: 'aro', cafe: 'd-size', musica: 'd-vol', cocina: 'd-min' }, CAR = { cuadro: 'cov1', musica: 'cov2' }; let toque = { x: 0, y: 0, t: 0 };
 addEventListener('pointerdown', e => { toque = { x: e.clientX, y: e.clientY, t: Date.now() }; }, true);
@@ -1325,13 +1470,13 @@ function ir(s) {
   h.style.setProperty('--ix', (centro ? b.width / 2 : toque.x - b.left) + 'px'); h.style.setProperty('--iy', (centro ? b.height / 2 : toque.y - b.top) + 'px'); h.style.setProperty('--it', mio ? '.68s' : '1.5s'); piezas(de, con);
   const v = viaje = document.startViewTransition(() => { muestra(s); piezas(s, con); }), fin = () => { if (viaje === v) { viaje = null; piezas(); } }; v.ready.catch(() => { }); v.finished.then(fin, fin);
 }
-function muestra(s) { ['cuadro', 'cafe', 'musica', 'vinos', 'cocina', 'casa', 'spot', 'letra'].forEach(x => { $(x === 'casa' ? 'casap' : x).classList.toggle('on', x === s); if ($('n-' + x)) $('n-' + x).setAttribute('aria-pressed', x === s || x === 'musica' && (s === 'spot' || s === 'letra')); }); if (s === 'musica') { poll(); if (!demo && M.on) traePresets(); } atiende(); caben(); if (s === 'musica') subEntra(); if (s === 'vinos') rVinos(); if (s === 'cocina') rTem(); if (s === 'casa') rNotas(); if (s === 'spot') rSpot(); if (s === 'letra') { leI = -2; traeLetra(); rLetra(); } brillo(); }
+function muestra(s) { ['cuadro', 'cafe', 'musica', 'vinos', 'cocina', 'casa', 'spot', 'letra', 'video'].forEach(x => { $(x === 'casa' ? 'casap' : x).classList.toggle('on', x === s); if ($('n-' + x)) $('n-' + x).setAttribute('aria-pressed', x === s || x === 'musica' && (s === 'spot' || s === 'letra' || s === 'video')); }); if (s !== 'video') vidFuera(); else vidEntra(); if (s === 'musica') { poll(); if (!demo && M.on) traePresets(); } atiende(); caben(); if (s === 'musica') subEntra(); if (s === 'vinos') rVinos(); if (s === 'cocina') rTem(); if (s === 'casa') rNotas(); if (s === 'spot') rSpot(); if (s === 'letra') { leI = -2; traeLetra(); rLetra(); } brillo(); }
 ['cuadro', 'cafe', 'musica', 'vinos', 'cocina', 'casa'].forEach(x => $('n-' + x).onclick = () => { tick(1); ir(x); }); $('n-set').onclick = () => { tick(1); ajustes(); };
 $('p-cafe').onclick = () => { tick(1); ir('cafe'); }; $('mus').onclick = $('cen').onclick = () => { if (M.st === 'play') ir('musica'); else if (B) ir('cafe'); };
 ['pointerdown', 'keydown'].forEach(t => addEventListener(t, () => { ult = Date.now(); document.body.classList.remove('quieto'); brillo(); }, true));
 let n = 0; setInterval(() => {
-  n++; if (n % 15 === 0) despiertos(); reloj(); atiende(); sigueVinilo(); cadaSegundo(n); if (act === 'letra') { if (tocando) ult = Math.max(ult, Date.now() - 60000); traeLetra(); } else if (S.frase && tocando && !document.hidden && (act === 'cuadro' || act === 'musica')) traeLetra(); document.body.classList.toggle('quieto', (act === 'cuadro' || act === 'letra' && tocando) && Date.now() - ult > 15000); if (M.st === 'play' && M.len) { M.pos = Math.min(M.len, M.pos + 1000); if (demo) rMus(); }
-  if (n % (act === 'musica' || act === 'letra' ? 2 : 5) === 0 && !demo) poll(); if (n % 20 === 0) brillo(); aplicaSiPuede();
+  n++; if (n % 15 === 0) despiertos(); vidTic(); if (n % 20 === 0) rutHora(); reloj(); atiende(); sigueVinilo(); cadaSegundo(n); if (act === 'video' && tocando) ult = Math.max(ult, Date.now() - 60000); if (act === 'letra') { if (tocando) ult = Math.max(ult, Date.now() - 60000); traeLetra(); } else if (S.frase && tocando && !document.hidden && (act === 'cuadro' || act === 'musica')) traeLetra(); document.body.classList.toggle('quieto', (act === 'cuadro' || (act === 'letra' || act === 'video') && tocando) && Date.now() - ult > 15000); if (M.st === 'play' && M.len) { M.pos = Math.min(M.len, M.pos + 1000); if (demo) rMus(); }
+  if (n % (act === 'musica' || act === 'letra' || act === 'video' ? 2 : 5) === 0 && !demo) poll(); if (n % 20 === 0) brillo(); aplicaSiPuede();
   if (N && n > 3600 && new Date().getHours() === 4 && M.st !== 'play' && !B) location.reload();   // refresco diario de madrugada
   if (act !== 'cuadro' && !$('ov').classList.contains('on') && !$('listo').classList.contains('on') && Date.now() - ult > S.idle * 60000) ir('cuadro');
 }, 1000);
