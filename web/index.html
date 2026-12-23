@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="es"><head><meta charset="utf-8">
 <title>Casa</title>
-<meta name="claude:search" content="Panel de pared para una tablet: prepara café chorreado con diales y controla la música de la casa. Tiene un reloj sunburst de líneas doradas sobre negro, de aire mid-century, un dial de tamaños de cafetera con gramos, molienda y segundos, y un reproductor con dial de volumen y carátula. Parecido a un control de casa o kiosco.">
+<meta name="claude:search" content="Panel de pared para una tablet: prepara café chorreado con diales y controla la música de la casa y guarda los vinos probados. Tiene un reloj sunburst de líneas doradas sobre negro, de aire mid-century, un dial de tamaños de cafetera con gramos, molienda y segundos, y un reproductor con dial de volumen y carátula. Parecido a un control de casa o kiosco.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <style>
 /* Mid-century de noche: negro, latón y marfil. Cobre = avance del café. */
@@ -39,6 +39,7 @@ nav [aria-pressed=true] svg{border-color:var(--co);color:var(--co)}
 <button id="n-cuadro"><svg viewBox="0 0 24 24"><path d="M3 5h18v14H3zM3 16l5-6 4 4 3-3 6 6"/></svg>Cuadro</button>
 <button id="n-cafe"><svg viewBox="0 0 24 24"><path d="M4 9h13v5a6 6 0 0 1-6 6h-1a6 6 0 0 1-6-6zM17 10h2a2.5 2.5 0 0 1 0 5h-2M8 5V3M13 5V3"/></svg>Café</button>
 <button id="n-musica"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.5"/><path d="M12 6a6 6 0 0 1 6 6"/></svg>Música</button>
+<button id="n-vinos"><svg viewBox="0 0 24 24"><path d="M7 3h10l.6 5.5a5.6 5.6 0 0 1-11.2 0zM12 14v7M8 21h8M6.7 8h10.6"/></svg>Vinos</button>
 <button id="n-set"><svg viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>Ajustes</button>
 </nav>
 <main style="height:100%;position:relative;overflow:hidden">
@@ -117,6 +118,23 @@ nav [aria-pressed=true] svg{border-color:var(--co);color:var(--co)}
 <button id="mute">Silenciar</button></div>
 <div id="mb"></div>
 </section>
+
+<style>
+#vinos{grid-template-rows:auto minmax(0,1fr);overflow:hidden}
+#vcab{padding:24px 28px 14px;display:flex;gap:12px;align-items:center;flex-wrap:wrap}#vcab h1{font-size:32px;margin-right:auto}#vcab p{color:var(--gr);width:100%}
+#vfil{display:flex;gap:8px;overflow-x:auto;width:100%}#vfil button{flex:none;min-height:44px;padding:6px 18px}
+#vlis{overflow:auto;padding:8px 28px 28px;display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:22px;align-content:start;grid-auto-rows:max-content}
+.vino{border:0;border-radius:12px;padding:0;text-align:left;display:block;min-height:0}.vfo{aspect-ratio:4/5;border-radius:10px;overflow:hidden;background:var(--pa);position:relative;border:1px solid var(--li)}
+.vfo img,.vfo svg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}.vino b{display:block;font-weight:500;font-size:19px;line-height:1.2;margin-top:10px}.vino small{color:var(--gr);font-size:15px}
+.vno{position:absolute;right:10px;bottom:10px;background:#0b0a08;border:1.5px solid var(--co);border-radius:50%;width:54px;height:54px;display:grid;place-items:center;font-size:20px;color:var(--co)}
+#vvac{grid-column:1/-1;text-align:center;padding:8vh 20px;color:var(--gr);font-size:20px}
+#hoja.ancha{width:min(100%,980px)}.vde{display:grid;grid-template-columns:240px minmax(0,1fr);gap:26px}.vdi{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:18px;text-align:center}.vdi .dial{width:min(100%,170px)}.vdi .num{font-size:30px}
+.vqr{width:104px;border-radius:8px;overflow:hidden}.vqr svg{display:block}#hoja textarea{width:100%;font:inherit;font-size:18px;color:inherit;background:#0b0a08;border:1.5px solid var(--li);border-radius:10px;padding:10px 14px;min-height:76px;user-select:text;-webkit-user-select:text}
+@media(max-width:700px){#vcab{padding:18px 16px 10px}#vlis{padding:8px 16px 20px;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}.vde{grid-template-columns:minmax(0,1fr)}.vde .vfo{width:160px;margin:auto}}
+</style>
+<section class="scr" id="vinos" aria-label="Vinos">
+<div id="vcab"><h1>Vinos</h1><button id="v-ord"></button><button id="v-man">A mano</button><button id="v-fo" class="go">Registrar vino</button><p id="vres"></p><div id="vfil"></div></div>
+<div id="vlis"></div></section>
 </main></div>
 
 <style>

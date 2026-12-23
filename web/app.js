@@ -100,7 +100,7 @@ function rCafe() {
 
 /* ---------- Hojas (diálogos) ---------- */
 let onClose = null;
-const hoja = h => { $('hoja').innerHTML = h; $('ov').classList.add('on'); $('hoja').scrollTop = 0; };
+const hoja = (h, ancha) => { $('hoja').innerHTML = h; $('hoja').classList.toggle('ancha', !!ancha); $('ov').classList.add('on'); $('hoja').scrollTop = 0; };
 const cerrar = () => { $('ov').classList.remove('on'); $('hoja').innerHTML = ''; if (onClose) { const f = onClose; onClose = null; f(); } };
 $('ov').onclick = e => { if (e.target === $('ov')) cerrar(); };
 
@@ -291,13 +291,79 @@ async function buscar() {
 }
 $('mavb').onclick = buscar; rBar();
 
+/* ---------- Vinos: bitácora propia, guardada en la tablet ---------- */
+const VT = ['Tinto', 'Blanco', 'Rosado', 'Espumante', 'Dulce'];
+const quienes = () => { const n = ((window.CASA && window.CASA.nombres) || '').split(' y ').filter(Boolean); return n.length === 2 ? n : ['Nota 1', 'Nota 2']; };
+let W = [], vf = 'Todos', vo = 'nuevos';
+try { W = JSON.parse(localStorage.getItem('casa1v') || '[]'); } catch (e) { }
+if (demo && !W.length) W = [
+  { id: 'e1', t: Date.now() - 864e5, name: 'Tinto de ejemplo', prod: 'Bodega de ejemplo', year: '2021', region: 'Mendoza, Argentina', grape: 'Malbec', type: 'Tinto', price: '9 500', note: 'Ejemplo: ciruela, suave, perfecto con carne.', again: true, r: [4.2, 3.9] },
+  { id: 'e2', t: Date.now() - 6 * 864e5, name: 'Blanco de ejemplo', prod: 'Viña de ejemplo', year: '2023', region: 'Rías Baixas, España', grape: 'Albariño', type: 'Blanco', price: '', note: '', again: false, r: [3.6, 4.4] },
+  { id: 'e3', t: Date.now() - 12 * 864e5, name: 'Rosado de ejemplo', prod: 'Casa de ejemplo', year: '2024', region: 'Provenza, Francia', grape: 'Garnacha', type: 'Rosado', price: '', note: '', again: false, r: [3.1, null] }];
+const saveV = () => { try { localStorage.setItem('casa1v', JSON.stringify(W)); return true; } catch (e) { toast('No queda espacio en la tablet. Borren algún vino viejo.'); return false; } };
+const prom = v => { const x = (v.r || []).filter(n => n > 0); return x.length ? x.reduce((a, b) => a + b, 0) / x.length : 0; };
+const VC = { Tinto: '#7a1f33', Blanco: '#d9c27a', Rosado: '#d98c86', Espumante: '#e6d6a4', Dulce: '#b9772f' };
+const botella = t => `<svg viewBox="0 0 200 250"><rect width="200" height="250" fill="#14110d"/><path d="M88 30h24v58c0 14 18 20 18 44v96H70v-96c0-24 18-30 18-44z" fill="${VC[t] || VC.Tinto}"/><path d="M88 30h24v26H88z" fill="#d4ac62"/><rect x="70" y="150" width="60" height="50" fill="#f3ead7"/><path d="M82 168h36M88 180h24" stroke="#a4977f" stroke-width="3"/></svg>`;
+const vfoto = v => /^data:image\/jpeg/.test(v.img || '') ? `<img alt="" src="${esc(v.img)}">` : botella(v.type);
+const vivino = v => 'https://www.vivino.com/search/wines?q=' + encodeURIComponent([v.prod, v.name, v.year].filter(Boolean).join(' '));
+function rVinos() {
+  const L = W.filter(v => vf === 'Todos' || (vf === 'Repetir' ? v.again : v.type === vf)).sort(vo === 'nuevos' ? (a, b) => b.t - a.t : (a, b) => prom(b) - prom(a) || b.t - a.t);
+  $('v-ord').textContent = vo === 'nuevos' ? 'Orden: recientes' : 'Orden: mejores';
+  const top = W.slice().sort((a, b) => prom(b) - prom(a))[0]; $('vres').textContent = W.length ? `${W.length} ${W.length === 1 ? 'vino probado' : 'vinos probados'}.${top && prom(top) ? ` El favorito: ${top.name}, ${fmt(prom(top))}.` : ''}` : '';
+  $('vfil').innerHTML = ['Todos', 'Repetir'].concat(VT.filter(t => W.some(v => v.type === t))).map(t => `<button data-f="${t}" aria-pressed="${t === vf}">${t}</button>`).join(''); $('vfil').hidden = !W.length;
+  $('vlis').innerHTML = L.length ? L.map(v => `<button class="vino" data-v="${esc(v.id)}"><div class="vfo">${vfoto(v)}${prom(v) ? `<span class="vno">${fmt(prom(v))}</span>` : ''}</div><b>${esc(v.name)}${v.year ? ' ' + esc(v.year) : ''}</b><small>${esc(v.region || v.prod || v.type)}</small></button>`).join('') : `<div id="vvac">${W.length ? 'No hay vinos en este filtro.' : 'Todavía no hay vinos. Muestren una etiqueta a la cámara para registrar el primero.'}</div>`;
+}
+$('vfil').onclick = e => { const f = e.target.dataset.f; if (f) { vf = f; tick(); rVinos(); } };
+$('v-ord').onclick = () => { vo = vo === 'nuevos' ? 'mejores' : 'nuevos'; tick(); rVinos(); };
+$('vlis').onclick = e => { const b = e.target.closest('[data-v]'); if (b) { tick(1); verVino(W.find(v => v.id === b.dataset.v)); } };
+function verVino(v) {
+  const q = quienes(), no = v.r || [];
+  hoja(`<div class="vde"><div><div class="vfo">${vfoto(v)}</div></div><div style="display:grid;gap:14px;align-content:start"><h2>${esc(v.name)}${v.year ? ' ' + esc(v.year) : ''}</h2><p>${esc([v.prod, v.region].filter(Boolean).join(', '))}</p><p style="color:var(--gr)">${esc([v.type, v.grape, v.price && '₡' + v.price].filter(Boolean).join(', '))}. ${new Date(v.t).toLocaleDateString('es-CR', { day: 'numeric', month: 'long', year: 'numeric' })}</p>
+  <div class="row">${q.map((n, i) => `<div class="x"><p>${esc(n)}</p><b class="num" style="font-size:44px;font-weight:300;color:var(--co)">${no[i] ? fmt(no[i]) : 'Sin nota'}</b></div>`).join('')}</div>${v.note ? `<p>${esc(v.note)}</p>` : ''}${v.again ? '<p style="color:var(--co)">Para repetir</p>' : ''}
+  <div class="row" style="flex-wrap:nowrap"><div class="vqr" style="flex:none">${cuadritos(vivino(v), '#fff')}</div><p style="font-size:16px;color:var(--gr)">Escaneá para buscarlo en Vivino desde el celular.</p></div></div></div>
+  <div class="row"><button id="no" class="x">Cerrar</button><button id="ed" class="go x">Editar</button></div>`, true);
+  $('no').onclick = cerrar; $('ed').onclick = () => editaVino(v);
+}
+function editaVino(v) {
+  const ex = W.includes(v), q = quienes(), no = (v.r || []).slice();
+  hoja(`<h2>${ex ? 'Editar vino' : 'Vino nuevo'}</h2><div class="vdi">${q.map((n, i) => `<div><div class="dial" id="d-v${i}"></div><p style="margin-top:6px">${esc(n)}</p></div>`).join('')}</div>
+  <div class="row"><label class="x" style="flex-basis:260px">Nombre<input id="w-n" maxlength="80" value="${esc(v.name)}"></label><label class="x" style="flex-basis:220px">Bodega<input id="w-p" maxlength="80" value="${esc(v.prod)}"></label></div>
+  <div class="row"><label class="x">Tipo<select id="w-t">${VT.map(t => `<option ${t === v.type ? 'selected' : ''}>${t}</option>`).join('')}</select></label><label class="x">Año<input id="w-y" inputmode="numeric" maxlength="4" value="${esc(v.year)}"></label><label class="x">Región<input id="w-r" maxlength="80" value="${esc(v.region)}"></label><label class="x">Uva<input id="w-g" maxlength="60" value="${esc(v.grape)}"></label><label class="x">Precio en colones<input id="w-c" inputmode="numeric" maxlength="12" value="${esc(v.price)}"></label></div>
+  <label>Qué nos pareció<textarea id="w-o" maxlength="600">${esc(v.note)}</textarea></label>
+  <div class="row"><button id="w-a" class="x"></button>${ex ? '<button id="del" class="x">Borrar</button>' : ''}<button id="no" class="x">Cancelar</button><button id="si" class="go x">Guardar</button></div>`, true);
+  let ag = !!v.again; const pa = () => { $('w-a').textContent = ag ? 'Para repetir: sí' : 'Para repetir: no'; $('w-a').setAttribute('aria-pressed', ag); }; pa(); $('w-a').onclick = () => { ag = !ag; tick(1); pa(); };
+  q.forEach((n, i) => { const d = Dial($('d-v' + i), { min: .9, max: 5, step: .1, ticks: 20, label: 'Nota de ' + n, html: x => x < 1 ? '<div>Sin nota</div>' : `<div class="num">${fmt(x)}</div>`, on: x => { no[i] = x < 1 ? null : x; } }); if (no[i]) d.set(no[i]); });
+  $('no').onclick = cerrar;
+  if (ex) $('del').onclick = () => { if ($('del').dataset.s) { W = W.filter(x => x !== v); saveV(); rVinos(); cerrar(); toast('Vino borrado.'); } else { $('del').dataset.s = 1; $('del').textContent = '¿Seguro? Borrar'; } };
+  $('si').onclick = () => {
+    const g = i => $(i).value.trim(); if (!g('w-n')) { $('w-n').focus(); return toast('Falta el nombre del vino.'); }
+    const antes = Object.assign({}, v); Object.assign(v, { name: g('w-n'), prod: g('w-p'), type: g('w-t'), year: g('w-y'), region: g('w-r'), grape: g('w-g'), price: g('w-c'), note: g('w-o'), again: ag, r: no });
+    if (!ex) W.push(v); if (!saveV()) { if (!ex) W.pop(); else Object.assign(v, antes); return; }
+    tick(1); vf = 'Todos'; cerrar(); rVinos(); ir('vinos'); toast(ex ? 'Cambios guardados.' : '¡Salud! Vino guardado.');
+  };
+}
+const vinoNuevo = d => ({ id: 'v' + Date.now(), t: Date.now(), name: '', prod: '', year: '', region: '', grape: '', type: 'Tinto', price: '', note: '', again: false, r: [], img: '', ...d });
+function fotoVino() {
+  camara('Mostrá la etiqueta', async cv => {
+    const c = document.createElement('canvas'), k = Math.min(cv.width / 4, cv.height / 5); c.width = 320; c.height = 400; c.getContext('2d').drawImage(cv, (cv.width - 4 * k) / 2, (cv.height - 5 * k) / 2, 4 * k, 5 * k, 0, 0, 320, 400);
+    const img = c.toDataURL('image/jpeg', .72); if (N && !N.hasKey('claude')) { editaVino(vinoNuevo({ img })); return toast('Guardé la foto. Los datos van a mano hasta poner la clave de Claude.'); }
+    hoja('<h2>Leyendo la etiqueta…</h2><p>Tarda unos segundos.</p>'); const h = $('hoja').firstChild;
+    try {
+      const d = await claude('Foto de una botella o etiqueta de vino. Leé lo que se ve; si región o uva no aparecen pero son seguras por la denominación, incluilas; si no, dejá vacío. No inventés. Respondé solo JSON: {"esVino":true/false,"name":"nombre del vino sin la bodega ni el año","prod":"bodega","year":"año o vacío","region":"región, país, en español","grape":"uva o mezcla","type":"Tinto|Blanco|Rosado|Espumante|Dulce"}', cv);
+      if ($('hoja').firstChild !== h) return; if (!d.esVino) throw new Error('No veo una etiqueta de vino en la foto.');
+      const s = (x, n) => String(x || '').slice(0, n), n = vinoNuevo({ img, name: s(d.name || d.prod, 80), prod: s(d.prod, 80), year: s(d.year, 4), region: s(d.region, 80), grape: s(d.grape, 60), type: VT.includes(d.type) ? d.type : 'Tinto' });
+      const ya = W.find(x => x.name.toLowerCase() === n.name.toLowerCase() && (x.prod || '').toLowerCase() === n.prod.toLowerCase()); editaVino(n); if (ya) toast(`Ya lo probaron${ya.year ? ' (' + ya.year + ')' : ''}${prom(ya) ? ': le dieron ' + fmt(prom(ya)) : ''}.`);
+    } catch (e) { if ($('hoja').firstChild !== h) return; hoja(`<h2>No se pudo leer</h2><p>${esc(e.message || 'Hubo un problema.')}</p><div class="row"><button id="no" class="x">A mano</button><button id="si" class="go x">Otra foto</button></div>`); $('no').onclick = () => editaVino(vinoNuevo({ img })); $('si').onclick = fotoVino; }
+  });
+}
+$('v-fo').onclick = () => { tick(1); fotoVino(); }; $('v-man').onclick = () => { tick(1); editaVino(vinoNuevo()); };
+
 /* ---------- QR del Wi-Fi: se genera aquí, la contraseña no sale de la tablet ---------- */
 const wesc = s => s.replace(/([\\;,:"])/g, '\\$1');
+const cuadritos = (txt, fondo) => { qrcode.stringToBytes = qrcode.stringToBytesFuncs['UTF-8']; const q = qrcode(0, 'M'); q.addData(txt); q.make(); const n = q.getModuleCount(); let d = ''; for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (q.isDark(y, x)) d += `M${x + 3} ${y + 3}h1v1h-1z`; return `<svg viewBox="0 0 ${n + 6} ${n + 6}" shape-rendering="crispEdges"><path fill="${fondo}" d="M0 0h${n + 6}v${n + 6}H0z"/><path fill="#100f0e" d="${d}"/></svg>`; };
 function qr(claro) {
   const f = demo ? { n: 'Red de ejemplo', p: 'ejemplo123' } : S.wifi && S.wifi.n ? S.wifi : null, raw = !f && window.WIFI; if (!f && !raw) return '';
-  const q = qrcode(0, 'M'); qrcode.stringToBytes = qrcode.stringToBytesFuncs['UTF-8']; q.addData(raw || `WIFI:T:${f.p ? 'WPA' : 'nopass'};S:${wesc(f.n)};${f.p ? 'P:' + wesc(f.p) + ';' : ''};`); q.make();
-  const n = q.getModuleCount(); let d = ''; for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (q.isDark(y, x)) d += `M${x + 3} ${y + 3}h1v1h-1z`;
-  return `<svg viewBox="0 0 ${n + 6} ${n + 6}" shape-rendering="crispEdges"><path fill="${claro ? '#fff' : '#b39a68'}" d="M0 0h${n + 6}v${n + 6}H0z"/><path fill="#100f0e" d="${d}"/></svg>`;
+  return cuadritos(raw || `WIFI:T:${f.p ? 'WPA' : 'nopass'};S:${wesc(f.n)};${f.p ? 'P:' + wesc(f.p) + ';' : ''};`, claro ? '#fff' : '#b39a68');
 }
 function rWifi() { const s = qr(false); $('wifi').innerHTML = s; $('wifi').hidden = !s; }
 $('wifi').onclick = () => { tick(1); hoja(`<h2>Wi-Fi de la casa</h2><div id="qrg">${qr(true)}</div><p style="text-align:center">${demo ? 'Código de ejemplo: no conecta a ninguna red.' : 'Apuntá la cámara del celular para conectarte.'}</p><button id="no">Cerrar</button>`); $('no').onclick = cerrar; const o = $('no'); setTimeout(() => { if ($('no') === o) cerrar(); }, 60000); };
@@ -376,20 +442,20 @@ function anima(ms) { requestAnimationFrame(anima); if (act !== 'cuadro') return;
 
 /* ---------- Escenarios (solo en la demostración web) ---------- */
 let forzarNoche = false;
-const ESC = [['Reposo'], ['Spotify', 's'], ['Vinilo', 'v'], ['Solo café', 'c'], ['Café y Spotify', 'cs'], ['Café y vinilo', 'cv'], ['Noche', 'n'], ['Receta', 'cafe'], ['Control de música', 'smusica'], ['Vinilo sin reconocer', 'xv']];
+const ESC = [['Reposo'], ['Spotify', 's'], ['Vinilo', 'v'], ['Solo café', 'c'], ['Café y Spotify', 'cs'], ['Café y vinilo', 'cv'], ['Noche', 'n'], ['Receta', 'cafe'], ['Control de música', 'smusica'], ['Vinilo sin reconocer', 'xv'], ['Vinos', 'vinos']];
 function escena(i) {
   const k = ESC[i][1] || '', sp = /^c?s/.test(k), vi = /^(c|x)?v/.test(k), cafe = /^c(s|v)?$/.test(k); forzarNoche = k === 'n';
   Object.assign(M, { on: true, st: sp || vi ? 'play' : 'pause', mode: vi ? 40 : 31, title: 'Canción de ejemplo', artist: 'Artista de ejemplo', album: '', art: ART1, pos: 82000, len: 214000, vol: 34 });
   V = vi && k !== 'xv' ? { title: '', album: 'Disco de ejemplo', artist: 'Artista de ejemplo', art: ART2 } : null; listening = k === 'xv';
   B = cafe ? { t: Date.now() - 151000, est: 240, k: 'x', oz: 18, g: 34.6, name: '' } : null;
-  $('esc').querySelectorAll('button').forEach((b, n) => b.setAttribute('aria-pressed', n === i)); rCafe(); reloj(); rMus(); ir(k === 'cafe' ? 'cafe' : k === 'smusica' || k === 'xv' ? 'musica' : 'cuadro');
+  $('esc').querySelectorAll('button').forEach((b, n) => b.setAttribute('aria-pressed', n === i)); rCafe(); reloj(); rMus(); ir(k === 'cafe' || k === 'vinos' ? k : k === 'smusica' || k === 'xv' ? 'musica' : 'cuadro');
 }
 
 /* ---------- Navegación, reposo ---------- */
 let act = 'cuadro', ult = Date.now();
 const brillo = () => { if (!N) return; const h = new Date().getHours(), n = h >= 22 || h < 5; N.bright(act === 'cuadro' && Date.now() - ult > 60000 ? (n ? .03 : .35) : -1); };
-function ir(s) { act = s; ['cuadro', 'cafe', 'musica'].forEach(x => { $(x).classList.toggle('on', x === s); $('n-' + x).setAttribute('aria-pressed', x === s); }); if (s === 'musica') poll(); brillo(); }
-['cuadro', 'cafe', 'musica'].forEach(x => $('n-' + x).onclick = () => { tick(1); ir(x); }); $('n-set').onclick = () => { tick(1); ajustes(); };
+function ir(s) { act = s; ['cuadro', 'cafe', 'musica', 'vinos'].forEach(x => { $(x).classList.toggle('on', x === s); $('n-' + x).setAttribute('aria-pressed', x === s); }); if (s === 'musica') poll(); if (s === 'vinos') rVinos(); brillo(); }
+['cuadro', 'cafe', 'musica', 'vinos'].forEach(x => $('n-' + x).onclick = () => { tick(1); ir(x); }); $('n-set').onclick = () => { tick(1); ajustes(); };
 $('p-cafe').onclick = () => { tick(1); ir('cafe'); }; $('mus').onclick = $('cen').onclick = () => { if (M.st === 'play') ir('musica'); else if (B) ir('cafe'); };
 ['pointerdown', 'keydown'].forEach(t => addEventListener(t, () => { ult = Date.now(); document.body.classList.remove('quieto'); brillo(); }, true));
 let n = 0; setInterval(() => {
