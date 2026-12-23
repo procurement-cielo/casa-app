@@ -18,7 +18,7 @@ const STY = [['classic', 'Classic'], ['rich', 'Rich'], ['ice', 'Over Ice']];
 const ML = 29.5735;
 
 const base = {
-  size: 4, style: 'classic', bag: 'b1', pend: null, log: [], ip: '', timers: [], lugar: null, no: '', pedidos: [], vis: false, cel: null, sound: true, autoId: true, ritmo: true, oreja: true, frase: true, desp: 0, vib: 2, idle: 3,
+  size: 4, style: 'classic', bag: 'b1', pend: null, log: [], ip: '', timers: [], lugar: null, no: '', pedidos: [], vis: false, cel: null, sound: true, autoId: true, ritmo: true, oreja: true, frase: true, gal: true, desp: 0, vib: 2, idle: 3,
   rates: { 24: 34.6 / 22 },                 // medido el 23 dic 2026: 22 s = 34,6 g
   bags: [
     { id: 'b1', name: 'La Cumbre Tarrazú', info: 'Red honey, Finca La Esmeralda', roast: 'medio', ground: false, ratio: 15.4, grind: 24 },
@@ -721,17 +721,21 @@ function rNotas() {
 }
 $('nota').onclick = () => { tick(1); ir('casa'); }; $('cnot').onclick = e => { const q = e.target.dataset.q; if (q) { tick(1); NT = NT.filter(x => x.id !== q); saveN(); rNotas(); celLista(); } };
 const firmas = () => { const q = quienes()[0] === 'Nota 1' ? ['Yo'] : quienes(); return q; };
+/* Trazos de un dibujo, para volver a verlo formarse: cada uno es [x, y, ms, x, y, ms…] en un lienzo de 720 por 405 */
+const trazosOk = T => Array.isArray(T) && T.length && T.length <= 500 && T.every(t => Array.isArray(t) && t.length >= 3 && t.length % 3 === 0 && t.every(n => Number.isFinite(n))) && T.reduce((s, t) => s + t.length, 0) <= 18000 ? T.map(t => t.map((n, i) => i % 3 === 0 ? clamp(Math.round(n), 0, 720) : i % 3 === 1 ? clamp(Math.round(n), 0, 405) : Math.max(0, Math.round(n)))) : null;
 function nuevaNota(dib) {
   const q = firmas(); hoja(`<h2>${dib ? 'Dibujar' : 'Escribir'}</h2>${dib ? '<canvas id="lienzo" width="960" height="540"></canvas>' : '<textarea id="o-t" maxlength="280" style="min-height:140px;font-size:22px"></textarea>'}<div class="row">${dib ? '<button id="o-b" class="x">Borrar todo</button>' : ''}<button id="no" class="x">Cancelar</button>${q.map((n, i) => `<button class="go x" data-w="${i}">${q.length > 1 ? 'De ' + esc(n) : 'Guardar'}</button>`).join('')}</div>`, dib);
-  let hay = false; const l = $('lienzo'); if (dib) {
+  let hay = false, T = [], t0 = 0; const l = $('lienzo'); if (dib) {
     const x = l.getContext('2d'); let a = null; x.lineCap = x.lineJoin = 'round'; x.strokeStyle = '#ecd08e'; x.lineWidth = 7; const at = e => { const r = l.getBoundingClientRect(); return [(e.clientX - r.left) * 960 / r.width, (e.clientY - r.top) * 540 / r.height]; };
-    l.onpointerdown = e => { a = at(e); hay = true; try { l.setPointerCapture(e.pointerId); } catch (z) { } x.beginPath(); x.moveTo(a[0], a[1]); x.lineTo(a[0] + .1, a[1]); x.stroke(); }; l.onpointermove = e => { if (!a) return; const b = at(e); x.beginPath(); x.moveTo(a[0], a[1]); x.lineTo(b[0], b[1]); x.stroke(); a = b; }; l.onpointerup = l.onpointercancel = () => a = null; $('o-b').onclick = () => { x.clearRect(0, 0, 960, 540); hay = false; tick(1); };
+    const pt = b => { const t = T[T.length - 1], x1 = Math.round(b[0] * .75), y1 = Math.round(b[1] * .75), k = t.length; if (k && Math.abs(t[k - 3] - x1) + Math.abs(t[k - 2] - y1) < 3) return; t.push(x1, y1, Date.now() - t0); };
+    l.onpointerdown = e => { a = at(e); hay = true; if (!T.length) t0 = Date.now(); T.push([]); pt(a); try { l.setPointerCapture(e.pointerId); } catch (z) { } x.beginPath(); x.moveTo(a[0], a[1]); x.lineTo(a[0] + .1, a[1]); x.stroke(); }; l.onpointermove = e => { if (!a) return; const b = at(e); x.beginPath(); x.moveTo(a[0], a[1]); x.lineTo(b[0], b[1]); x.stroke(); a = b; pt(b); }; l.onpointerup = l.onpointercancel = () => a = null; $('o-b').onclick = () => { x.clearRect(0, 0, 960, 540); hay = false; T = []; tick(1); };
   } else setTimeout(() => $('o-t') && $('o-t').focus(), 50);
   $('no').onclick = cerrar; $('hoja').querySelectorAll('[data-w]').forEach(b => b.onclick = () => {
-    const o = { id: 'n' + Date.now(), t: Date.now(), de: q[b.dataset.w] }; if (dib) { if (!hay) return toast('Todavía no hay nada dibujado.'); const c = document.createElement('canvas'); c.width = 480; c.height = 270; c.getContext('2d').drawImage(l, 0, 0, 480, 270); o.img = c.toDataURL('image/png'); } else { o.txt = $('o-t').value.trim(); if (!o.txt) return toast('Escriban algo primero.'); }
-    NT.unshift(o); if (!saveN()) { NT.shift(); return; } tick(1); cerrar(); rNotas(); celLista(); ir('cuadro');
+    const o = { id: 'n' + Date.now(), t: Date.now(), de: q[b.dataset.w] }; if (dib) { if (!hay) return toast('Todavía no hay nada dibujado.'); const c = document.createElement('canvas'); c.width = 480; c.height = 270; c.getContext('2d').drawImage(l, 0, 0, 480, 270); o.img = c.toDataURL('image/png'); const z = trazosOk(T); if (z) o.tr = z; } else { o.txt = $('o-t').value.trim(); if (!o.txt) return toast('Escriban algo primero.'); }
+    NT.unshift(o); if (!saveN()) { NT.shift(); return; } tick(1); cerrar(); rNotas(); celLista(); galInicia(); ir('cuadro');
   });
 }
+$('gal').onclick = () => { tick(1); ir('casa'); }; $('p-dib').onclick = () => { tick(1); nuevaNota(true); };
 $('c-esc').onclick = () => { tick(1); nuevaNota(false); }; $('c-dib').onclick = () => { tick(1); nuevaNota(true); }; $('c-vis').onclick = () => { tick(1); visitas(true); };
 
 /* ---------- Celulares: todo va cifrado por Firebase, que no puede leerlo. Apagado hasta que alguien lo conecte ----------
@@ -742,18 +746,18 @@ const b64 = u => { let s = ''; for (let i = 0; i < u.length; i += 8192) s += Str
 let celK = null, celE = null, celOk = false, celR = 0, celL = 0, celT = 0; const vistos = [], AHORA = { '.sv': 'timestamp' };
 const nube = async (ruta, met, dato) => { const r = await fetch(`${NUBE}/casa/${S.cel.c}${ruta && '/' + ruta}.json`, met ? { method: met, body: dato === undefined ? undefined : JSON.stringify(dato) } : {}); if (!r.ok) throw new Error(r.status === 401 ? 'La base de datos está cerrada. Revisen las reglas en Firebase.' : 'No se pudo conectar.'); return r.status === 204 ? null : r.json(); };
 const cifraO = async o => b64(await cifraB(new TextEncoder().encode(JSON.stringify(o)))), abreO = async t => { const u = de64(t); return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: u.subarray(0, 12) }, celK, u.subarray(12)))); };
-const celLista = () => { clearTimeout(celL); if (S.cel && !demo) celL = setTimeout(async () => { try { if (celK) await nube('e', 'PATCH', { v: AHORA, l: await cifraO(NT.slice(0, 12).map(x => ({ id: x.id, t: x.t, de: x.de, txt: x.txt, img: x.img }))) }); } catch (e) { } }, 700); };
+const celLista = () => { clearTimeout(celL); if (S.cel && !demo) celL = setTimeout(async () => { try { if (celK) await nube('e', 'PATCH', { v: AHORA, l: await cifraO(NT.slice(0, 12).map(x => ({ id: x.id, t: x.t, de: x.de, txt: x.txt, img: x.img, tr: x.tr }))) }); } catch (e) { } }, 700); };
 async function celLlega(k, d) {
   if (vistos.includes(k) || !S.cel) return; vistos.push(k); if (vistos.length > 200) vistos.shift(); let o = null; try { o = await abreO(d.x); } catch (e) { }
   if (o) await celHace(o); try { await nube('m/' + k, 'DELETE'); } catch (e) { }
 }
 function celHace(o) {
   if (o.q === 'respalda') return daCopia(true); if (o.q === 'restaura') return restaura(); if (o.q === 'quita') { NT = NT.filter(x => x.id !== o.id); saveN(); rNotas(); return celLista(); } if (o.q !== 'nota' || !o.o) return;
-  const x = o.o, a = { id: String(x.id).slice(0, 40), t: Math.min(Date.now(), +x.t || Date.now()), de: String(x.de || 'Celular').slice(0, 30) }; if (/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(x.img || '') && x.img.length < 120000) a.img = x.img; else a.txt = String(x.txt || '').slice(0, 280); if (!a.img && !a.txt) return;
+  const x = o.o, a = { id: String(x.id).slice(0, 40), t: Math.min(Date.now(), +x.t || Date.now()), de: String(x.de || 'Celular').slice(0, 30) }; if (/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(x.img || '') && x.img.length < 120000) { a.img = x.img; const z = trazosOk(x.tr); if (z) a.tr = z; } else a.txt = String(x.txt || '').slice(0, 280); if (!a.img && !a.txt) return;
   if (!NT.some(z => z.id === a.id)) { NT.unshift(a); if (!saveN()) { NT.shift(); return; } rNotas(); avisaNota(a); } celLista();
 }
 function avisaNota(a) {
-  toast(`Notita de ${a.de}`); const h = new Date().getHours(); if (h < 22 && h >= 6) { vibra(true); try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); ac.resume(); [659, 988].forEach((f, i) => { const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime + i * .18; o.frequency.value = f; g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(.22, t + .02); g.gain.exponentialRampToValueAtTime(.0001, t + .8); o.connect(g).connect(ac.destination); o.start(t); o.stop(t + .9); }); } catch (e) { } ult = Date.now(); brillo(); }
+  galInicia();   toast(`Notita de ${a.de}`); const h = new Date().getHours(); if (h < 22 && h >= 6) { vibra(true); try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); ac.resume(); [659, 988].forEach((f, i) => { const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime + i * .18; o.frequency.value = f; g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(.22, t + .02); g.gain.exponentialRampToValueAtTime(.0001, t + .8); o.connect(g).connect(ac.destination); o.start(t); o.stop(t + .9); }); } catch (e) { } ult = Date.now(); brillo(); }
 }
 async function celAbre() {
   if (demo || !S.cel) return; clearTimeout(celR); if (celE) celE.close(); try { celK = await crypto.subtle.importKey('raw', de64(S.cel.k), 'AES-GCM', false, ['encrypt', 'decrypt']); } catch (e) { return; }
@@ -767,7 +771,7 @@ let celCola = Promise.resolve();
 
 /* ---------- Copia de seguridad: se sube cifrada una vez al día y cada celular guarda la suya ----------
    Lleva vinos, discos, diario, notas, bolsas y recetas. Nunca claves, sesiones de Spotify ni Wi-Fi. */
-const RESP_S = ['bags', 'bag', 'rates', 'log', 'dur', 'size', 'style', 'no', 'lugar', 'sinClima', 'vib', 'sound', 'autoId', 'ritmo', 'idle', 'leA', 'oreja', 'frase', 'desp', 'despN', 'nin', 'molino', 'durH'];
+const RESP_S = ['bags', 'bag', 'rates', 'log', 'dur', 'size', 'style', 'no', 'lugar', 'sinClima', 'vib', 'sound', 'autoId', 'ritmo', 'idle', 'leA', 'oreja', 'frase', 'gal', 'desp', 'despN', 'nin', 'molino', 'durH'];
 const armaCopia = () => { const s = {}; RESP_S.forEach(k => { if (S[k] !== undefined) s[k] = S[k]; }); return { casa: 1, t: Date.now(), s, vinos: W, discos: D.discos, diario: D.diario, notas: NT }; };
 async function cifraB(u) { const iv = crypto.getRandomValues(new Uint8Array(12)), c = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, celK, u)), r = new Uint8Array(12 + c.length); r.set(iv); r.set(c, 12); return r; }
 const TROZO = 2400000, juntaC = async d => { const p = d && (Array.isArray(d.p) ? d.p : Object.values(d.p || {})); if (!p || !p.length || p.length > 30 || p.length !== d.n) throw new Error('La copia llegó incompleta. Prueben de nuevo.'); const o = await abreO(p.join('')); if (o.casa !== 1) throw new Error('Ese archivo no es una copia de Casa.'); return o; };
@@ -956,13 +960,14 @@ function ajustes() {
   const chk = (id, t, v) => `<button id="${id}" aria-pressed="${v}" class="x">${t}: ${v ? 'sí' : 'no'}</button>`;
   hoja(`<h2>Ajustes</h2>${N ? `<label>Dirección del WiiM<input id="s-ip" inputmode="decimal" placeholder="192.168.0.20" value="${esc(S.ip)}"></label><div class="row"><button id="s-b" class="x">Buscar WiiM</button><button id="k1" class="x">Clave de Claude: ${N.hasKey('claude') ? 'puesta' : 'falta'}</button><button id="k2" class="x">Clave de AudD: ${N.hasKey('audd') ? 'puesta' : 'falta'}</button></div>` : '<p>La conexión al WiiM, las claves y el Wi-Fi se ponen en la app de la tablet.</p>'}
   ${N ? `<div class="row"><label class="x">Otra red para el QR<input id="s-w" placeholder="${window.WIFI ? 'Usando el QR que ya tiene la app' : ''}" autocomplete="off" value="${esc(S.wifi ? S.wifi.n : '')}"></label><label class="x">Contraseña de la red<input id="s-p" type="password" autocomplete="off" value="${esc(S.wifi ? S.wifi.p : '')}"></label></div>` : ''}
-  <div class="row">${chk('s-s', 'Clic al girar', S.sound)}${!N || N.hasVib() ? `<button id="s-vb" class="x">Vibración: ${(VIB[S.vib] || VIB[2])[0]}</button>` : ''}${N ? chk('s-a', 'Reconocer vinilos solo', S.autoId) : ''}${chk('s-fr', 'Letra bajo la carátula', S.frase)}<button id="s-de" class="x">Parlantes despiertos</button>${N && N.oye ? chk('s-r', 'Líneas al ritmo', S.ritmo) + '<button id="s-so" class="x">Sonidos de la cocina</button>' : ''}<button id="s-i" class="x">Volver al cuadro: ${S.idle} min</button></div>
+  <div class="row">${chk('s-s', 'Clic al girar', S.sound)}${!N || N.hasVib() ? `<button id="s-vb" class="x">Vibración: ${(VIB[S.vib] || VIB[2])[0]}</button>` : ''}${N ? chk('s-a', 'Reconocer vinilos solo', S.autoId) : ''}${chk('s-fr', 'Letra bajo la carátula', S.frase)}${chk('s-ga', 'Notitas en el cuadro', S.gal !== false)}<button id="s-de" class="x">Parlantes despiertos</button>${N && N.oye ? chk('s-r', 'Líneas al ritmo', S.ritmo) + '<button id="s-so" class="x">Sonidos de la cocina</button>' : ''}<button id="s-i" class="x">Volver al cuadro: ${S.idle} min</button></div>
   <div class="row"><label class="x">Lugar para el clima${climaE ? ' (' + climaE + ')' : ''}<input id="s-l" maxlength="60" placeholder="Ej.: Escazú" value="${esc(S.lugar ? S.lugar.n : '')}"></label><label class="x">Lo que no comemos (para las recetas)<input id="s-no" maxlength="120" value="${esc(S.no)}"></label></div>
   ${N ? `<p>${N.hasVib() ? 'Esta tablet tiene motor de vibración.' : 'Esta tablet no tiene motor de vibración: el clic lo reemplaza.'}</p>` : ''}${N && N.version ? `<button id="s-v">Versión ${N.version()}. Buscar actualización</button>` : ''}<button id="no" class="go">Listo</button>`);
   if ($('s-v')) $('s-v').onclick = async () => { leer(); toast('Buscando…'); try { const r = await call('actualizar'); if (hayNueva || /lista/.test(r)) { toast('Instalando la versión nueva…'); hayNueva = false; save(); await pausa(700); return N.aplicar(); } toast(r); } catch (e) { toast(e.message); } };
   const leer = () => { if ($('s-ip')) { const x = $('s-ip').value.trim().replace(',', '.'); if (x !== S.ip) { S.ip = x; fail = 0; poll.p = 0; poll(); } S.wifi = { n: $('s-w').value.trim(), p: $('s-p').value }; rWifi(); } S.no = $('s-no').value.trim(); const lu = $('s-l').value.trim(); if (lu !== (S.lugar ? S.lugar.n : '')) ponLugar(lu); save(); };
   if (N) { $('s-b').onclick = () => { leer(); buscar(); }; $('k1').onclick = () => { leer(); N.setKey('claude'); }; $('k2').onclick = () => { leer(); N.setKey('audd'); }; $('s-a').onclick = () => { S.autoId = !S.autoId; leer(); ajustes(); }; }
   $('hoja').querySelectorAll('input').forEach(i => i.onchange = leer);      // se guarda al salir de cada campo, no solo con Listo
+  $('s-ga').onclick = () => { S.gal = S.gal === false; tick(1); leer(); ajustes(); };
   if ($('s-fr')) $('s-fr').onclick = () => { S.frase = !S.frase; tick(1); leer(); ajustes(); }; if ($('s-de')) $('s-de').onclick = () => { leer(); tick(1); parlantes(); };
   if ($('s-so')) $('s-so').onclick = () => { leer(); tick(1); sonidos(); };
   if ($('s-r')) $('s-r').onclick = () => { S.ritmo = !S.ritmo; oido.falla = false; tick(1); leer(); atiende(); ajustes(); };
@@ -1112,6 +1117,33 @@ if (S.nin && S.nin.ini && S.nin.ini[0].so == null) { delete S.nin.ini; save(); }
 setInterval(oyeCocina, 30);
 
 const cv = $('cv'), cx = cv.getContext('2d'), quieto = matchMedia('(prefers-reduced-motion:reduce)').matches; let lastD = 0, punto = .775;
+/* ---------- Galería: sin música ni café, las notitas se forman solas en el cuadro, se quedan un rato y sigue otra. Al final de la vuelta, el reloj ---------- */
+const gal = { i: 0, fase: '', t: 0, id: '', L: null, listo: false }, gc = $('gcv'), gx = gc.getContext('2d'), QUEDA = 40000;
+const galNotas = () => NT.filter((x, i) => !i || Date.now() - x.t < 21 * 864e5).slice(0, 8), galInicia = () => { gal.i = 0; gal.fase = ''; };
+/* Ritmo del dibujo: el real, sin las pausas largas y siempre entre 2 y 9 segundos */
+function galTiempos(T) { const L = []; let r = 0, u = null; T.forEach(t => { for (let i = 0; i < t.length; i += 3) { if (u !== null) r += clamp(t[i + 2] - u, 4, i ? 120 : 350); u = t[i + 2]; L.push([t[i], t[i + 1], r, i === 0]); } }); const k = clamp(r, 2000, 9000) / (r || 1); L.forEach(p => p[2] *= k); return L; }
+function galPinta(ini, fin) {                     // dibuja la parte del trazo entre dos momentos
+  const w = gc.clientWidth, h = gc.clientHeight; if (!w) return; const k = Math.min(2, devicePixelRatio || 1); if (gc.width !== Math.round(w * k) || gc.height !== Math.round(h * k)) { gc.width = Math.round(w * k); gc.height = Math.round(h * k); }
+  const L = gal.L, e = Math.min(gc.width / 720, gc.height / 405); gx.setTransform(1, 0, 0, 1, 0, 0); gx.clearRect(0, 0, gc.width, gc.height); gx.setTransform(e, 0, 0, e, (gc.width - 720 * e) / 2, (gc.height - 405 * e) / 2);
+  if (gal.im) { const f = clamp(fin / 2500, 0, 1); gx.save(); gx.beginPath(); gx.rect(720 * clamp(ini / 1300, 0, 1), 0, 720 * f, 405); gx.clip(); gx.drawImage(gal.im, 0, 0, 720, 405); gx.restore(); return; }
+  gx.lineCap = gx.lineJoin = 'round'; gx.strokeStyle = '#ecd08e'; gx.lineWidth = 6; gx.beginPath(); let q = null; for (let i = 0; i < L.length; i++) { const p = L[i]; if (p[2] < ini) continue; if (p[2] > fin) break; if (p[3] || !q) { gx.moveTo(p[0], p[1]); gx.lineTo(p[0] + .1, p[1]); } else { const m = [(q[0] + p[0]) / 2, (q[1] + p[1]) / 2]; gx.quadraticCurveTo(q[0], q[1], m[0], m[1]); gx.lineTo(p[0], p[1]); } q = p; } gx.stroke();
+  if (q && fin < L[L.length - 1][2]) { const g = gx.createRadialGradient(q[0], q[1], 0, q[0], q[1], 20); g.addColorStop(0, 'rgba(255,243,214,.95)'); g.addColorStop(.25, 'rgba(236,208,142,.5)'); g.addColorStop(1, 'rgba(236,208,142,0)'); gx.fillStyle = g; gx.beginPath(); gx.arc(q[0], q[1], 20, 0, 7); gx.fill(); }
+}
+function galeria(ms) {
+  const c = document.body.classList, L = S.gal !== false && !tocando && !B && act === 'cuadro' ? galNotas() : []; if (!L.length) { if (gal.fase) { gal.fase = ''; c.remove('gal'); } return false; }
+  if (gal.fase === 'reloj') { if (ms - gal.t < QUEDA) return false; gal.i = 0; gal.fase = ''; }
+  if (!gal.fase) {
+    const x = L[gal.i] || L[gal.i = 0]; Object.assign(gal, { fase: 'forma', t: ms, id: x.id, im: null, L: null, listo: false, dura: 2500 }); hilos = []; gx.setTransform(1, 0, 0, 1, 0, 0); gx.clearRect(0, 0, gc.width, gc.height); $('gde').textContent = `${x.de}, ${cuandoN(x.t)}`; const T = $('gtx'); T.className = ''; T.textContent = '';
+    if (x.tr) { gal.L = galTiempos(x.tr); gal.dura = gal.L[gal.L.length - 1][2] + 60; } else if (/^data:image\/png/.test(x.img || '')) { const im = new Image(); im.onload = () => { if (gal.id === x.id) gal.im = im; }; im.src = x.img; gal.L = []; }
+    else { const n = x.txt.length; T.style.fontSize = n < 30 ? 'clamp(44px,7vw,92px)' : n < 90 ? 'clamp(34px,4.6vw,60px)' : 'clamp(26px,3vw,40px)'; let k = 0; T.innerHTML = x.txt.split(/(\s+)/).map(w => /^\s*$/.test(w) ? ' ' : `<span class="pal">${[...w].map(l => `<span style="animation-delay:${(k++ * Math.min(55, 5000 / n)).toFixed(0)}ms">${esc(l)}</span>`).join('')}</span>`).join(''); gal.dura = k * Math.min(55, 5000 / n) + 500; }
+    c.add('gal');
+  }
+  const e = ms - gal.t; if (!L.some(x => x.id === gal.id)) { gal.fase = ''; return true; }
+  if (e < gal.dura) { if (gal.L) galPinta(0, quieto ? 1e9 : e); } else if (e < gal.dura + QUEDA) { if (!gal.listo && (gal.im || !gal.L || gal.L.length)) { gal.listo = true; if (gal.L) galPinta(0, 1e9); } }
+  else if (e < gal.dura + QUEDA + 1300) { const f = (e - gal.dura - QUEDA) / 1300; if (gal.L) galPinta(gal.im ? f * 1300 : f * gal.dura, 1e9); else $('gtx').className = 'seva'; }
+  else { gal.i++; if (gal.i >= L.length) { gal.fase = 'reloj'; gal.t = ms; c.remove('gal'); return false; } gal.fase = ''; }
+  return true;
+}
 function dibuja(t, G, k, W) {
   const R = W / 2, P = (r, a) => [R + R * r * Math.sin(a), R - R * r * Math.cos(a)], TAU = Math.PI * 2; if (quieto) t = 9;
   cx.lineCap = 'round';
@@ -1156,7 +1188,7 @@ function dibuja(t, G, k, W) {
   if (G.p && G.b) { arc(.94, 0, TAU, TX, .16, 7); if (brewN >= 0) arc(.94, 0, TAU * brewN, CO, 1, 7); else arc(.94, t * .8, t * .8 + 1, CO, 1, 7); const e = brewN >= 0 ? TAU * brewN : t * .8 + 1; dot(.94, e, 9, CO); }
   cx.globalAlpha = 1;
 }
-function pinta(t) {
+window.pintaC = pinta; function pinta(t) {
   const w = cv.clientWidth; if (!w) return; const k = Math.min(2, devicePixelRatio || 1), W = Math.round(w * k); if (cv.width !== W) cv.width = cv.height = W; cx.clearRect(0, 0, W, W);
   const G = { p: tocando, v: vinilo(), b: B }, x = giro ? (performance.now() - giro.t) / GIRO : 1; if (x >= 1) { if (giro) finGiro(); return dibuja(t, G, k, W); }
   // Barrido: una aguja da la vuelta desde las doce y va cambiando una esfera por la otra
@@ -1170,7 +1202,7 @@ function pinta(t) {
 const lv = $('lluvia'), lx = lv.getContext('2d'), rayo = new Float32Array(180), rayoV = new Float32Array(180); let gotas = [], chispas = [], hilos = [], lluT = 0, geo = null, geoT = 0, lluF = 0;
 const TAU2 = Math.PI * 2, idxR = a => ((Math.round(a / TAU2 * 180) % 180) + 180) % 180;
 const aroR = () => B ? (tocando ? .97 : .57) : tocando ? (vinilo() ? .79 : .52) : .445;       // por dónde resbalan
-const contorno = a => { if (B) return tocando ? .97 : .72; if (tocando) return vinilo() ? .79 : .6; const s = TAU2 / 12, d = Math.abs(((a % s) + s) % s - s / 2); return d > s / 2 - .03 ? .92 : .5 + .2 * Math.pow(Math.abs(Math.cos(a * 6)), 3); };
+const contorno = a => { if (gal.fase && gal.fase !== 'reloj') return -1; if (B) return tocando ? .97 : .72; if (tocando) return vinilo() ? .79 : .6; const s = TAU2 / 12, d = Math.abs(((a % s) + s) % s - s / 2); return d > s / 2 - .03 ? .92 : .5 + .2 * Math.pow(Math.abs(Math.cos(a * 6)), 3); };
 function golpea(a, f) { const c = idxR(a); for (let d = -5; d <= 5; d++) rayoV[(c + d + 180) % 180] -= f * Math.exp(-d * d / 6); }
 function llueve(ms) {
   const q = quieto ? 0 : cuantaLluvia(), vivo = q > 0 || gotas.length || hilos.length || chispas.length; lv.classList.toggle('on', q > 0); if (!vivo) { rayo.fill(0); rayoV.fill(0); return false; }
@@ -1193,7 +1225,7 @@ function llueve(ms) {
   });
   for (let i = 0; i < 180; i++) { rayoV[i] += (-260 * rayo[i] - 9 * rayoV[i]) * dt; rayo[i] = clamp(rayo[i] + rayoV[i] * dt, -.07, .07); } lx.globalAlpha = 1; return true;
 }
-function anima(ms) { requestAnimationFrame(anima); if (act !== 'cuadro') return; if (ms - lluT > (giro ? 14 : 30) && (cuantaLluvia() || gotas.length || hilos.length)) { if (llueve(ms)) { lastD = ms; return pinta(ms / 1000); } } const gap = giro ? 14 : tocando || B ? (quieto ? 1000 : oido.on && tocando ? 30 : 45) : quieto ? 1000 : 100; if (ms - lastD < gap) return; lastD = ms; pinta(ms / 1000); }
+function anima(ms) { requestAnimationFrame(anima); if (act !== 'cuadro') return; const g = galeria(ms), pinta = t => { if (!g || giro || ms - gal.t < 1500) window.pintaC(t); }; if (ms - lluT > (giro ? 14 : 30) && (cuantaLluvia() || gotas.length || hilos.length)) { if (llueve(ms)) { lastD = ms; return pinta(ms / 1000); } } const gap = giro ? 14 : tocando || B ? (quieto ? 1000 : oido.on && tocando ? 30 : 45) : quieto ? 1000 : 100; if (ms - lastD < gap) return; lastD = ms; pinta(ms / 1000); }
 
 /* ---------- Escenarios (solo en la demostración web) ---------- */
 let forzarNoche = false;

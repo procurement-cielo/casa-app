@@ -26,8 +26,13 @@ function abre() {
   const corte = () => { e.close(); if (es !== e) return; est('Sin conexión. Reintentando…'); clearTimeout(tCorte); tCorte = setTimeout(abre, 6000); }; e.onerror = corte; e.addEventListener('cancel', corte); e.addEventListener('auth_revoked', corte);
 }
 setInterval(() => { if (es && es.readyState === 1) señal(); }, 60000);
+/* Tocar un dibujo lo vuelve a formar, trazo por trazo */
+function repite(i, T) {
+  const c = document.createElement('canvas'), g = c.getContext('2d'), L = []; c.width = 720; c.height = 405; let r = 0, u = null; T.forEach(t => { for (let k = 0; k < t.length; k += 3) { if (u !== null) r += Math.min(k ? 120 : 350, Math.max(4, t[k + 2] - u)); u = t[k + 2]; L.push([t[k], t[k + 1], r, !k]); } });
+  const f = Math.min(8000, Math.max(1500, r)) / (r || 1), t0 = performance.now(); let k = 0; g.lineCap = g.lineJoin = 'round'; g.strokeStyle = '#ecd08e'; g.lineWidth = 6; i.replaceWith(c); const va = () => { const e = performance.now() - t0; while (k < L.length && L[k][2] * f <= e) { const p = L[k], q = p[3] ? p : L[k - 1]; g.beginPath(); g.moveTo(q[0], q[1]); g.lineTo(p[0] + .1, p[1]); g.stroke(); k++; } if (k < L.length) requestAnimationFrame(va); else setTimeout(() => c.replaceWith(i), 1500); }; va();
+}
 function fila(x, estado) {
-  const d = document.createElement('div'); d.className = 'nt'; if (/^data:image\/png;base64,/.test(x.img || '')) { const i = new Image(); i.src = x.img; i.alt = 'Dibujo'; d.append(i); } else d.append(x.dib ? 'Un dibujo' : x.txt || '');
+  const d = document.createElement('div'); d.className = 'nt'; if (/^data:image\/png;base64,/.test(x.img || '')) { const i = new Image(); i.src = x.img; i.alt = 'Dibujo'; d.append(i); if (x.tr) i.onclick = () => repite(i, x.tr); } else d.append(x.dib ? 'Un dibujo' : x.txt || '');
   const p = document.createElement('div'); p.append(`${x.de}, ${new Date(x.t).toLocaleString('es-CR', { weekday: 'short', hour: 'numeric', minute: '2-digit' })}${estado ? '. ' + estado : ''}`);
   if (!estado) { const b = document.createElement('button'); b.textContent = 'Quitar'; b.onclick = async () => { b.disabled = true; try { await manda({ q: 'quita', id: x.id }); } catch (e) { b.disabled = false; est(e.message); } }; p.append(b); } d.append(p); return d;
 }
@@ -51,12 +56,12 @@ $('c-f').onchange = async () => { const f = $('c-f').files[0]; $('c-f').value = 
 $('c-g').onclick = () => { const a = document.createElement('a'), u = URL.createObjectURL(new Blob([JSON.stringify(copia)], { type: 'application/json' })); a.href = u; a.download = `Casa copia ${new Date(copia.t).toLocaleDateString('sv')}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(u), 20000); };
 function modo(d) { dib = d; $('tx').hidden = d; $('cv').hidden = $('bo').hidden = !d; $('m-t').setAttribute('aria-pressed', !d); $('m-d').setAttribute('aria-pressed', d); }
 $('m-t').onclick = () => modo(false); $('m-d').onclick = () => modo(true);
-const x = $('cv').getContext('2d'); let a = null; x.lineCap = x.lineJoin = 'round'; x.strokeStyle = '#ecd08e'; x.lineWidth = 7;
-const at = e => { const r = $('cv').getBoundingClientRect(); return [(e.clientX - r.left) * 720 / r.width, (e.clientY - r.top) * 405 / r.height]; }, raya = b => { x.beginPath(); x.moveTo(a[0], a[1]); x.lineTo(b[0], b[1]); x.stroke(); a = b; };
-$('cv').onpointerdown = e => { a = at(e); hay = true; try { $('cv').setPointerCapture(e.pointerId); } catch (z) { } raya([a[0] + .1, a[1]]); }; $('cv').onpointermove = e => { if (a) raya(at(e)); }; $('cv').onpointerup = $('cv').onpointercancel = () => a = null; $('bo').onclick = () => { x.clearRect(0, 0, 720, 405); hay = false; };
+const x = $('cv').getContext('2d'); let a = null, T = [], t0 = 0; x.lineCap = x.lineJoin = 'round'; x.strokeStyle = '#ecd08e'; x.lineWidth = 7;
+const at = e => { const r = $('cv').getBoundingClientRect(); return [(e.clientX - r.left) * 720 / r.width, (e.clientY - r.top) * 405 / r.height]; }, raya = b => { const k = T[T.length - 1], x1 = Math.round(b[0]), y1 = Math.round(b[1]), n = k.length; if (!n || Math.abs(k[n - 3] - x1) + Math.abs(k[n - 2] - y1) >= 3) k.push(Math.min(720, Math.max(0, x1)), Math.min(405, Math.max(0, y1)), Date.now() - t0); x.beginPath(); x.moveTo(a[0], a[1]); x.lineTo(b[0], b[1]); x.stroke(); a = b; };
+$('cv').onpointerdown = e => { a = at(e); hay = true; if (!T.length) t0 = Date.now(); T.push([]); try { $('cv').setPointerCapture(e.pointerId); } catch (z) { } raya([a[0] + .1, a[1]]); }; $('cv').onpointermove = e => { if (a) raya(at(e)); }; $('cv').onpointerup = $('cv').onpointercancel = () => a = null; $('bo').onclick = () => { x.clearRect(0, 0, 720, 405); hay = false; T = []; };
 $('en').onclick = async () => {
   const o = { id: 'n' + Date.now() + Math.random().toString(36).slice(2, 6), t: Date.now(), de: P.n[quien] || P.n[0] || 'Celular' };
-  if (dib) { if (!hay) return est('Todavía no hay nada dibujado.'); const c = document.createElement('canvas'); c.width = 384; c.height = 216; c.getContext('2d').drawImage($('cv'), 0, 0, 384, 216); o.img = c.toDataURL('image/png'); } else { o.txt = $('tx').value.trim(); if (!o.txt) return est('Escriban algo primero.'); }
+  if (dib) { if (!hay) return est('Todavía no hay nada dibujado.'); const c = document.createElement('canvas'); c.width = 384; c.height = 216; c.getContext('2d').drawImage($('cv'), 0, 0, 384, 216); o.img = c.toDataURL('image/png'); if (T.length <= 500 && T.reduce((s, z) => s + z.length, 0) <= 18000) o.tr = T; } else { o.txt = $('tx').value.trim(); if (!o.txt) return est('Escriban algo primero.'); }
   $('en').disabled = true; try { mias[o.id] = o; await manda({ q: 'nota', o }); if (dib) $('bo').click(); else $('tx').value = ''; pinta(); if (RAP) APP.listo(); } catch (e) { delete mias[o.id]; est(e instanceof TypeError ? 'No hay conexión. La nota sigue escrita: prueben de nuevo.' : e.message); } $('en').disabled = false;
 };
 async function arranca() {
@@ -65,7 +70,7 @@ async function arranca() {
   P.n = (P.n || []).filter(z => typeof z === 'string'); if (!location.hash) history.replaceState(null, '', location.search + '#' + lee('casa-par'));   // así el ícono de inicio guarda la conexión
   llave = await crypto.subtle.importKey('raw', de64(P.k), 'AES-GCM', false, ['encrypt', 'decrypt']); $('app').hidden = false; $('yo').hidden = P.n.length < 2;
   $('yo').replaceChildren(...P.n.map((n, i) => { const b = document.createElement('button'); b.textContent = 'Soy ' + n; b.setAttribute('aria-pressed', i === quien); b.onclick = () => { quien = i; pon('casa-yo', i); soy(); [...$('yo').children].forEach((c, j) => c.setAttribute('aria-pressed', j === i)); }; return b; })); pinta(); try { copia = await bdUsa('readonly', s => s.get('ultima')); if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => { }); } catch (e) { } pintaC(); abre(); soy();
-  if (APP) { $('c-g').style.display = $('c-a').style.display = 'none'; if (RAP) { document.body.classList.add('rap'); $('yo').classList.toggle('ya', lee('casa-yo') !== null); modo(RAP === 'd'); if (RAP === 't') setTimeout(() => { $('tx').focus(); APP.teclado(); }, 350); } }
+  if (APP) { $('c-g').style.display = $('c-a').style.display = 'none'; if (RAP) { document.body.classList.add('rap'); $('yo').classList.toggle('ya', lee('casa-yo') !== null); $('en').textContent = 'Mandar'; modo(RAP === 'd'); if (RAP === 't') setTimeout(() => { $('tx').focus(); APP.teclado(); }, 350); } }
   else if (/Android/i.test(navigator.userAgent)) { $('ap').hidden = false; $('ap').onclick = () => { location.href = 'casa-celular://par' + location.hash; }; }
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden && P && llave) abre(); }); addEventListener('hashchange', () => location.reload());
