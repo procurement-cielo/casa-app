@@ -18,7 +18,7 @@ const STY = [['classic', 'Classic'], ['rich', 'Rich'], ['ice', 'Over Ice']];
 const ML = 29.5735;
 
 const base = {
-  size: 4, style: 'classic', bag: 'b1', pend: null, log: [], ip: '', timers: [], lugar: null, no: '', pedidos: [], vis: false, sound: true, autoId: true, ritmo: true, vib: 2, idle: 3,
+  size: 4, style: 'classic', bag: 'b1', pend: null, log: [], ip: '', timers: [], lugar: null, no: '', pedidos: [], vis: false, cel: null, sound: true, autoId: true, ritmo: true, vib: 2, idle: 3,
   rates: { 24: 34.6 / 22 },                 // medido el 23 dic 2026: 22 s = 34,6 g
   bags: [
     { id: 'b1', name: 'La Cumbre Tarrazú', info: 'Red honey, Finca La Esmeralda', roast: 'medio', ground: false, ratio: 15.4, grind: 24 },
@@ -548,7 +548,7 @@ function rNotas() {
   $('cnot').innerHTML = NT.length ? NT.map(x => `<div class="nt">${cuerpoN(x)}<div>${esc(x.de)}, ${esc(cuandoN(x.t))}<button data-q="${esc(x.id)}">Quitar</button></div></div>`).join('') : '<p class="vac" style="grid-column:1/-1">No hay notitas. La última que dejen se ve también en el cuadro.</p>';
   const u = NT[0]; $('nota').hidden = !u; if (u) $('nota').innerHTML = `${/^data/.test(u.img || '') ? cuerpoN(u) : `<span>${esc(u.txt.length > 90 ? u.txt.slice(0, 88) + '…' : u.txt)}</span>`}<small>${esc(u.de)}${NT.length > 1 ? `, y ${NT.length - 1} más` : ''}</small>`;
 }
-$('nota').onclick = () => { tick(1); ir('casa'); }; $('cnot').onclick = e => { const q = e.target.dataset.q; if (q) { tick(1); NT = NT.filter(x => x.id !== q); saveN(); rNotas(); } };
+$('nota').onclick = () => { tick(1); ir('casa'); }; $('cnot').onclick = e => { const q = e.target.dataset.q; if (q) { tick(1); NT = NT.filter(x => x.id !== q); saveN(); rNotas(); celLista(); } };
 const firmas = () => { const q = quienes()[0] === 'Nota 1' ? ['Yo'] : quienes(); return q; };
 function nuevaNota(dib) {
   const q = firmas(); hoja(`<h2>${dib ? 'Dibujar' : 'Escribir'}</h2>${dib ? '<canvas id="lienzo" width="960" height="540"></canvas>' : '<textarea id="o-t" maxlength="280" style="min-height:140px;font-size:22px"></textarea>'}<div class="row">${dib ? '<button id="o-b" class="x">Borrar todo</button>' : ''}<button id="no" class="x">Cancelar</button>${q.map((n, i) => `<button class="go x" data-w="${i}">${q.length > 1 ? 'De ' + esc(n) : 'Guardar'}</button>`).join('')}</div>`, dib);
@@ -558,10 +558,55 @@ function nuevaNota(dib) {
   } else setTimeout(() => $('o-t') && $('o-t').focus(), 50);
   $('no').onclick = cerrar; $('hoja').querySelectorAll('[data-w]').forEach(b => b.onclick = () => {
     const o = { id: 'n' + Date.now(), t: Date.now(), de: q[b.dataset.w] }; if (dib) { if (!hay) return toast('Todavía no hay nada dibujado.'); const c = document.createElement('canvas'); c.width = 480; c.height = 270; c.getContext('2d').drawImage(l, 0, 0, 480, 270); o.img = c.toDataURL('image/png'); } else { o.txt = $('o-t').value.trim(); if (!o.txt) return toast('Escriban algo primero.'); }
-    NT.unshift(o); if (!saveN()) { NT.shift(); return; } tick(1); cerrar(); rNotas(); ir('cuadro');
+    NT.unshift(o); if (!saveN()) { NT.shift(); return; } tick(1); cerrar(); rNotas(); celLista(); ir('cuadro');
   });
 }
 $('c-esc').onclick = () => { tick(1); nuevaNota(false); }; $('c-dib').onclick = () => { tick(1); nuevaNota(true); }; $('c-vis').onclick = () => { tick(1); visitas(true); };
+
+/* ---------- Celulares: notas cifradas por ntfy.sh. Apagado hasta que alguien lo conecte ---------- */
+const CEL = 'https://procurement-cielo.github.io/casa-app/celular/', NTFY = window.NTFY_PRUEBA || 'https://ntfy.sh';
+const b64 = u => { let s = ''; for (let i = 0; i < u.length; i += 8192) s += String.fromCharCode.apply(null, u.subarray(i, i + 8192)); return btoa(s); }, de64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+let celK = null, celE = null, celOk = false, celR = 0, celP = {}, celL = 0; const vistos = [];
+async function celManda(o) {
+  if (!S.cel || !celK) return; try {
+    const iv = crypto.getRandomValues(new Uint8Array(12)), c = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, celK, new TextEncoder().encode(JSON.stringify({ ...o, por: 'T' })))), u = new Uint8Array(12 + c.length); u.set(iv); u.set(c, 12); const t = b64(u), id = Math.random().toString(36).slice(2, 10), n = Math.ceil(t.length / 3000);
+    for (let i = 0; i < n; i++) await fetch(NTFY + '/' + S.cel.c, { method: 'POST', body: `${id}.${i}.${n}.${t.slice(i * 3000, i * 3000 + 3000)}` });
+  } catch (e) { }
+}
+const celLista = () => { clearTimeout(celL); celL = setTimeout(() => celManda({ q: 'lista', l: NT.slice(0, 20).map(x => ({ id: x.id, t: x.t, de: x.de, txt: x.txt, dib: x.img ? 1 : 0 })) }), 700); };
+async function celLlega(d) {
+  if (vistos.includes(d.id)) return; vistos.push(d.id); if (vistos.length > 200) vistos.shift(); const [id, i, n, s] = String(d.message).split('.'); if (s && +n <= 40) {
+    const p = celP[id] || (celP[id] = { t: Date.now() }); p[i] = s; if (Object.keys(p).length - 1 < +n) return; delete celP[id];
+    let o = null; try { const u = de64(Array.from({ length: +n }, (_, j) => p[j]).join('')); o = JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: u.subarray(0, 12) }, celK, u.subarray(12)))); } catch (e) { }
+    if (o && o.por === 'C') celHace(o);
+  }
+  if (S.cel) { S.cel.s = d.id; save(); }     // si se corta, sigue desde aquí
+}
+function celHace(o) {
+  if (o.q === 'pide') return celLista(); if (o.q === 'quita') { NT = NT.filter(x => x.id !== o.id); saveN(); rNotas(); return celLista(); } if (o.q !== 'nota' || !o.o) return;
+  const x = o.o, a = { id: String(x.id).slice(0, 40), t: Math.min(Date.now(), +x.t || Date.now()), de: String(x.de || 'Celular').slice(0, 30) }; if (/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(x.img || '') && x.img.length < 120000) a.img = x.img; else a.txt = String(x.txt || '').slice(0, 280); if (!a.img && !a.txt) return;
+  if (!NT.some(z => z.id === a.id)) { NT.unshift(a); if (!saveN()) { NT.shift(); return; } rNotas(); avisaNota(a); } celManda({ q: 'ok', id: a.id }); celLista();
+}
+function avisaNota(a) {
+  toast(`Notita de ${a.de}`); const h = new Date().getHours(); if (h < 22 && h >= 6) { vibra(true); try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); ac.resume(); [659, 988].forEach((f, i) => { const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime + i * .18; o.frequency.value = f; g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(.22, t + .02); g.gain.exponentialRampToValueAtTime(.0001, t + .8); o.connect(g).connect(ac.destination); o.start(t); o.stop(t + .9); }); } catch (e) { } ult = Date.now(); brillo(); }
+}
+async function celAbre() {
+  if (demo || !S.cel) return; clearTimeout(celR); if (celE) celE.close(); try { celK = await crypto.subtle.importKey('raw', de64(S.cel.k), 'AES-GCM', false, ['encrypt', 'decrypt']); } catch (e) { return; }
+  const e = celE = new EventSource(`${NTFY}/${S.cel.c}/sse?since=${encodeURIComponent(S.cel.s || '1m')}`); e.onopen = () => { celOk = true; celLista(); }; e.onmessage = m => { try { const d = JSON.parse(m.data); if (d.event === 'message') celCola = celCola.then(() => celLlega(d)); } catch (x) { } };
+  e.onerror = () => { celOk = false; e.close(); if (celE === e) { clearTimeout(celR); celR = setTimeout(celAbre, 15000); } };
+}
+let celCola = Promise.resolve();
+function celular() {
+  if (demo) { hoja('<h2>Notas desde el celular</h2><p>En la tablet, aquí sale un código. Al escanearlo, el celular queda conectado y las notitas que manden aparecen en la pared.</p><button id="no" class="go">Listo</button>'); $('no').onclick = cerrar; return; }
+  if (!S.cel) {
+    hoja('<h2>Conectar los celulares</h2><p>Van a poder mandar notitas a esta tablet desde donde estén. Viajan cifradas por ntfy.sh, un servicio gratis que no puede leerlas y las borra a las 12 horas.</p><div class="row"><button id="no" class="x">Ahora no</button><button id="si" class="go x">Conectar</button></div>'); $('no').onclick = cerrar;
+    $('si').onclick = () => { const h = crypto.getRandomValues(new Uint8Array(16)); S.cel = { c: 'casa-' + Array.from(h, x => x.toString(16).padStart(2, '0')).join(''), k: b64(crypto.getRandomValues(new Uint8Array(32))), s: '' }; save(); tick(1); celAbre(); celular(); }; return;
+  }
+  const q = firmas(), l = CEL + '#' + btoa(unescape(encodeURIComponent(JSON.stringify({ c: S.cel.c, k: S.cel.k, n: q })))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  hoja(`<h2>Escaneen con cada celular</h2><div id="qrg">${cuadritos(l, '#fff')}</div><p style="text-align:center">Después, en el navegador del celular, elijan "Agregar a pantalla de inicio".</p><p style="color:var(--gr);font-size:16px;text-align:center">Quien escanee este código puede ver y dejar notas. ${celOk ? 'Conectado.' : 'Conectando…'}</p><div class="row"><button id="ce-x" class="x">Desconectar todos</button><button id="no" class="go x">Listo</button></div>`); $('no').onclick = cerrar;
+  $('ce-x').onclick = () => { if (!$('ce-x').dataset.s) { $('ce-x').dataset.s = 1; $('ce-x').textContent = '¿Seguro? Desconectar'; return; } S.cel = null; celOk = false; if (celE) celE.close(); celE = null; save(); tick(1); cerrar(); toast('Celulares desconectados.'); };
+}
+$('c-cel').onclick = () => { tick(1); celular(); };
 
 /* ---------- Modo visitas ---------- */
 function visitas(on) {
@@ -739,7 +784,7 @@ let n = 0; setInterval(() => {
   if (act !== 'cuadro' && !$('ov').classList.contains('on') && Date.now() - ult > S.idle * 60000) ir('cuadro');
 }, 1000);
 if (demo) { document.body.classList.add('demo'); $('esc').hidden = false; $('esc').innerHTML = '<span>Probar escenario:</span>' + ESC.map(e => `<button>${e[0]}</button>`).join(''); $('esc').querySelectorAll('button').forEach((b, i) => b.onclick = () => escena(i)); }
-ejemplos(); reloj(); rCafe(); rWifi(); rTem(); rNotas(); rClima(); if (S.vis && !demo) visitas(true); rMus(); demo ? escena(4) : ir('cuadro'); poll(); requestAnimationFrame(anima);
+ejemplos(); reloj(); rCafe(); rWifi(); rTem(); rNotas(); rClima(); if (S.vis && !demo) visitas(true); celAbre(); rMus(); demo ? escena(4) : ir('cuadro'); poll(); requestAnimationFrame(anima);
 if (window.CASA && window.CASA.nombres) { $('casa').textContent = window.CASA.nombres; }
 if (N && N.arranco) setTimeout(() => N.arranco(), 3000);   // si no llega aquí, la tablet vuelve a la versión anterior
 }
