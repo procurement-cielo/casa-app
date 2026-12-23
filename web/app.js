@@ -18,7 +18,7 @@ const STY = [['classic', 'Classic'], ['rich', 'Rich'], ['ice', 'Over Ice']];
 const ML = 29.5735;
 
 const base = {
-  size: 4, style: 'classic', bag: 'b1', pend: null, log: [], ip: '', timers: [], lugar: null, no: '', pedidos: [], vis: false, cel: null, sound: true, autoId: true, ritmo: true, oreja: true, vib: 2, idle: 3,
+  size: 4, style: 'classic', bag: 'b1', pend: null, log: [], ip: '', timers: [], lugar: null, no: '', pedidos: [], vis: false, cel: null, sound: true, autoId: true, ritmo: true, oreja: true, frase: true, desp: 1, vib: 2, idle: 3,
   rates: { 24: 34.6 / 22 },                 // medido el 23 dic 2026: 22 s = 34,6 g
   bags: [
     { id: 'b1', name: 'La Cumbre Tarrazú', info: 'Red honey, Finca La Esmeralda', roast: 'medio', ground: false, ratio: 15.4, grind: 24 },
@@ -28,6 +28,15 @@ let S = Object.assign({}, base);
 try { S = Object.assign({}, base, JSON.parse(localStorage.getItem('casa1') || '{}')); } catch (e) { }
 if (!S.bags.length) S.bags = base.bags;
 const save = () => { try { localStorage.setItem('casa1', JSON.stringify(S)); } catch (e) { } };
+if (!S.limpio) {                                  // una sola vez: la versión 17 anotó cafés que nadie hizo; queda solo el primero
+  S.limpio = 1; const L = S.log || [], pr = L[L.length - 1], fuera = L.slice(0, -1); if (S.brew && S.brew.solo) { const b = S.bags.find(x => x.id === S.brew.bag); if (b && S.brew.antes != null) b.gr = S.brew.antes; S.brew = null; }
+  if (S.nin && (fuera.length || (S.pend && pr))) {
+    if (S.pend && pr) { fuera.push(S.pend); S.pend = null; } S.quitados = fuera; S.log = pr ? [pr] : []; fuera.forEach(l => { const b = S.bags.find(x => x.id === l.bag); if (b && b.gr != null && l.g) b.gr = Math.round((b.gr + l.g) * 10) / 10; });
+    const sig = fuera.filter(l => pr && l.bag === pr.bag).sort((a, b) => a.t - b.t)[0], bo = sig && S.bags.find(x => x.id === sig.bag); if (bo) { if (sig.grind) bo.grind = sig.grind; if (sig.ratio) bo.ratio = sig.ratio; }
+  }
+  Object.keys(S.durH || {}).forEach(k => { S.durH[k] = S.durH[k].slice(0, 1); (S.dur || (S.dur = {}))[k] = S.durH[k][0][0]; });
+  try { localStorage.setItem('casa1', JSON.stringify(S)); } catch (e) { }
+}
 let B = S.brew || null;
 const bag = () => S.bags.find(b => b.id === S.bag) || S.bags[0];
 
@@ -80,6 +89,20 @@ function Dial(el, o) {
   const api = { set: x => put(x, false), draw, held: false }; draw(); return api;
 }
 
+/* Barra vertical, como el fader de una consola. Se arrastra relativo: tocarla nunca la hace saltar */
+function Barra(el, o) {
+  const n = 12; el.innerHTML = `<div class="bv"></div><div class="bc"><div class="br2"></div><div class="bl"></div>${Array.from({ length: n + 1 }, (_, i) => `<i style="bottom:${i / n * 100}%"${i % 3 ? '' : ' class="g"'}></i>`).join('')}<div class="bt"></div></div><div class="bn">${o.nombre}</div>`;
+  el.tabIndex = 0; el.setAttribute('role', 'slider'); el.setAttribute('aria-orientation', 'vertical'); el.setAttribute('aria-label', o.label); el.setAttribute('aria-valuemin', o.min); el.setAttribute('aria-valuemax', o.max);
+  const c = el.querySelector('.bc'), t = el.querySelector('.bt'), l = el.querySelector('.bl'), L = [...c.querySelectorAll('i')], cur = o.curva || (x => x), inv = o.inversa || (x => x); let v = o.min, y0 = null, a0 = 0;
+  const de = x => cur((x - o.min) / (o.max - o.min)), draw = () => { const f = de(v) * 100; t.style.bottom = l.style.height = f + '%'; L.forEach((i, k) => i.classList.toggle('on', k / n * 100 <= f + .1)); el.querySelector('.bv').innerHTML = o.html(v); el.setAttribute('aria-valuenow', v); el.setAttribute('aria-valuetext', el.querySelector('.bv').textContent + ' ' + o.nombre); };
+  const put = (x, user) => { x = clamp(Math.round(x), o.min, o.max); if (x === v) return; v = x; draw(); if (user) { tick(v === o.min || v === o.max); o.on(v); } };
+  el.addEventListener('pointerdown', e => { y0 = e.clientY; a0 = de(v); try { el.setPointerCapture(e.pointerId); } catch (x) { } api.held = true; });
+  el.addEventListener('pointermove', e => { if (y0 === null || el.classList.contains('espera')) return; put(o.min + inv(clamp(a0 + (y0 - e.clientY) / c.clientHeight, 0, 1)) * (o.max - o.min), true); });
+  const up = () => { y0 = null; api.held = false; }; el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
+  el.addEventListener('keydown', e => { const k = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 }[e.key]; if (k) { e.preventDefault(); put(v + k, true); } });
+  const api = { set: x => put(x, false), draw, held: false }; draw(); return api;
+}
+
 /* ---------- Receta ---------- */
 const oz = (i = S.size) => S.style === 'rich' ? SIZES[i].r : SIZES[i].c;
 const rate = g => { const ks = Object.keys(S.rates).map(Number); const k = ks.sort((a, b) => Math.abs(a - g) - Math.abs(b - g))[0]; return { v: S.rates[k], exact: k === g }; };
@@ -103,7 +126,7 @@ function rCafe() {
   $('gr').innerHTML = fmt(r.g) + ' <small>g de café</small>';
   $('sub').textContent = b.ground ? 'Ya viene molido: solo pesalo.' : `Molino en ${b.grind}, ${r.exact ? '' : 'cerca de '}${r.sec} segundos.`;
   $('aviso').textContent = [b.gr != null && alcanza(b) < 3 ? 'Ya va quedando poco de esta bolsa.' : '', r.capped ? 'Es el tope de la canasta para este tamaño; más café puede rebalsar.' : '', S.style === 'ice' ? 'Llená el vaso con hielo antes de empezar.' : ''].filter(Boolean).join(' ');
-  $('mw').style.visibility = b.ground ? 'hidden' : 'visible'; $('p-rate').hidden = !S.pend || !!B;
+  $('mw').style.visibility = b.ground ? 'hidden' : 'visible'; avisoCafe();
 }
 
 /* ---------- Hojas (diálogos) ---------- */
@@ -118,12 +141,12 @@ function empiezaCafe(gramos, solo) {
   S.pend = { t: Date.now(), bag: b.id, oz: oz(), style: S.style, g: gramos, grind: b.ground ? null : b.grind, ratio: b.ratio }; B = S.brew = { t: Date.now(), k: S.size + S.style, oz: oz(), g: gramos, name: b.name, bag: b.id, solo, antes, pend };
   prep = null; mol.oyo = 0; save(); cerrar(); rCafe(); reloj(); suena(tocando); ir('cuadro'); notasDe(b); if (!solo) aprendePip('ini', 25000);
 }
-function cancelaCafe() { const b = S.bags.find(x => x.id === B.bag); if (b && B.antes != null) b.gr = B.antes; S.pend = B.pend || null; B = S.brew = null; save(); rCafe(); reloj(); suena(tocando); toast('Listo, no lo cuento.'); }
+function cancelaCafe() { const B0 = B, b = S.bags.find(x => x.id === B.bag); if (b && B.antes != null) b.gr = B.antes; S.pend = B.pend || null; B = S.brew = null; save(); rCafe(); reloj(); suena(tocando); if (B0.solo && B0.suelto) { S.nin.no = (S.nin.no || 0) + 1; save(); } toast('Listo, no lo cuento.'); }
 /* Cuánto tarda: promedio de los últimos cinco de ese tamaño. Si nunca se hizo, se calcula con los otros del mismo estilo */
 function anotaDur(k, s, solo) { const H = S.durH || (S.durH = {}), l = H[k] || (H[k] = durs()[k] ? [[durs()[k], 0]] : []); if (!solo && l.some(x => x[1])) return; l.push([Math.round(s), solo ? 1 : 0]); if (solo) H[k] = l.filter(x => x[1]); H[k] = H[k].slice(-5); durs()[k] = Math.round(H[k].reduce((a, x) => a + x[0], 0) / H[k].length); }
 function estima(b) { if (b.est) return { s: b.est }; const d = durs()[b.k]; if (d) return { s: d }; const e = b.k.slice(1), P = Object.keys(durs()).filter(k => k.slice(1) === e && durs()[k]).map(k => [e === 'rich' ? SIZES[k[0]].r : SIZES[k[0]].c, durs()[k]]); if (!P.length) return null; P.sort((x, y) => Math.abs(x[0] - b.oz) - Math.abs(y[0] - b.oz)); return { s: Math.round(P[0][1] * (.25 + .75 * b.oz / P[0][0])), mas: true }; }
 function terminaCafe(solo) {
-  const c = B; if (!c) return; if (!demo) { const s = (Date.now() - c.t) / 1000; if (s > 45 && s < 1500) anotaDur(c.k, s, solo); } B = S.brew = null; save(); rCafe(); reloj(); suena(tocando); anunciaCafe(c); if (S.pend) { S.pend.av = Date.now() + 6 * 60000; save(); } if (!solo) aprendePip('fin', 60000);
+  const c = B; if (!c) return; if (!demo) { const s = (Date.now() - c.t) / 1000; if (s > 45 && s < 1500 && !c.agua) anotaDur(c.k, s, solo); } B = S.brew = null; save(); rCafe(); reloj(); suena(tocando); anunciaCafe(c); if (S.pend) { S.pend.fin = Date.now(); save(); avisoCafe(); } if (!solo) aprendePip('fin', 60000);
 }
 /* Aromas y notas: primero lo que dice la bolsa; si no, lo que suele tener un café así */
 const PROC = [[/natural/i, ['frutos rojos', 'dulce', 'vino']], [/honey|miel/i, ['miel', 'panela', 'fruta madura']], [/lavado|washed/i, ['cítricos', 'caramelo', 'final limpio']]], TUE = { claro: ['floral', 'fruta fresca', 'acidez viva'], medio: ['caramelo', 'chocolate con leche', 'nuez'], oscuro: ['cacao', 'tostado', 'cuerpo intenso'] };
@@ -159,22 +182,26 @@ function preparar(paso = 1, gramos) {
   }
 }
 const EJES = [['acido', 'Acidez', 'Poca', 'Mucha'], ['amargo', 'Amargor', 'Poco', 'Mucho'], ['cuerpo', 'Cuerpo', 'Aguado', 'Muy fuerte'], ['dulce', 'Dulzor', 'Poco', 'Mucho']];
+/* El aviso queda 20 minutos en el cuadro después de cada café */
+const avisoCafe = () => { const p = S.pend; $('p-rate').hidden = !p || !!B || Date.now() - (p.fin || p.t) > 20 * 60000; };
+const GUSTO = v => v < 15 ? 'No me gustó' : v < 38 ? 'Más o menos' : v < 63 ? 'Bien' : v < 86 ? 'Muy bien' : 'Perfecto';
 function calificar() {
-  const p = S.pend; if (!p) return; const b = S.bags.find(x => x.id === p.bag), n = notasYa(b), v = { acido: 0, amargo: 0, cuerpo: 0, dulce: 0 }, si = new Set(); let est = 0; delete p.av;
-  hoja(`<h2>¿Cómo quedó el café?</h2><p>${esc(b ? b.name : 'Café')}, ${p.oz} oz con ${fmt(p.g)} g${p.grind ? ', molienda ' + p.grind : ''}.</p><div class="est" role="group" aria-label="Calificación">${[1, 2, 3, 4, 5].map(i => `<button data-s="${i}" aria-label="${i} de 5"><svg viewBox="0 0 24 24"><path d="M12 3l2.7 5.8 6.3.8-4.6 4.4 1.2 6.3L12 17.2 6.4 20.3 7.6 14 3 9.6l6.3-.8z"/></svg></button>`).join('')}</div>
-  ${EJES.map(e => `<div class="eje"><b>${e[1]}</b><div class="seg">${[-1, 0, 1].map(k => `<button data-e="${e[0]}" data-v="${k}" aria-pressed="${!k}">${k < 0 ? e[2] : k ? e[3] : 'En su punto'}</button>`).join('')}</div></div>`).join('')}
-  ${n && n.l.length ? `<p>¿Qué notas sentiste?</p><div class="row">${n.l.map((x, i) => `<button data-n="${i}" aria-pressed="false">${esc(x)}</button>`).join('')}</div>` : ''}<div class="row"><button id="no" class="x">Después</button><button id="si" class="go x">Guardar y ajustar</button></div>`);
-  $('no').onclick = cerrar; const H = $('hoja');
-  H.querySelectorAll('[data-s]').forEach(x => x.onclick = () => { est = +x.dataset.s; tick(); H.querySelectorAll('[data-s]').forEach(y => y.classList.toggle('si', +y.dataset.s <= est)); });
+  const p = S.pend; if (!p) return; const b = S.bags.find(x => x.id === p.bag), n = notasYa(b), v = { acido: 0, amargo: 0, cuerpo: 0, dulce: 0 }, si = new Set(); let g = 70, f = 0;
+  hoja(`<h2>¿Qué tal el café?</h2><div id="gu"><b id="gu-t">${GUSTO(g)}</b><input id="gu-r" type="range" min="0" max="100" value="${g}" aria-label="Qué tal estuvo"><p><span>No me gustó</span><span>Perfecto</span></p></div><p>La próxima vez</p><div class="seg" id="gu-f">${['Más suave', 'Igual', 'Más fuerte'].map((x, i) => `<button data-f="${i - 1}" aria-pressed="${i === 1}">${x}</button>`).join('')}</div>
+  <button id="gu-m">Más detalles</button><div id="gu-d" hidden>${EJES.filter(e => e[0] !== 'cuerpo').map(e => `<div class="eje"><b>${e[1]}</b><div class="seg">${[-1, 0, 1].map(k => `<button data-e="${e[0]}" data-v="${k}" aria-pressed="${!k}">${k < 0 ? e[2] : k ? e[3] : 'En su punto'}</button>`).join('')}</div></div>`).join('')}
+  ${n && n.l.length ? `<p>¿Qué notas sentiste?</p><div class="row">${n.l.map((x, i) => `<button data-n="${i}" aria-pressed="false">${esc(x)}</button>`).join('')}</div>` : ''}</div><div class="row"><button id="no" class="x">Después</button><button id="si" class="go x">Guardar</button></div>`);
+  $('no').onclick = cerrar; const H = $('hoja'), R = $('gu-r'), pinta = () => { R.style.setProperty('--v', g + '%'); const t = GUSTO(g); if ($('gu-t').textContent !== t) { $('gu-t').textContent = t; tick(); } }; R.oninput = () => { g = +R.value; pinta(); }; pinta();
+  H.querySelectorAll('[data-f]').forEach(x => x.onclick = () => { f = +x.dataset.f; tick(); H.querySelectorAll('[data-f]').forEach(y => y.setAttribute('aria-pressed', y === x)); });
+  $('gu-m').onclick = () => { tick(); $('gu-d').hidden = false; $('gu-m').hidden = true; };
   H.querySelectorAll('[data-e]').forEach(x => x.onclick = () => { v[x.dataset.e] = +x.dataset.v; tick(); H.querySelectorAll(`[data-e=${x.dataset.e}]`).forEach(y => y.setAttribute('aria-pressed', y === x)); });
   H.querySelectorAll('[data-n]').forEach(x => x.onclick = () => { const k = n.l[x.dataset.n]; si.has(k) ? si.delete(k) : si.add(k); tick(); x.setAttribute('aria-pressed', si.has(k)); });
   $('si').onclick = () => {
     tick(1); const m = []; if (b) {
       const mo = d => { const a = b.grind; b.grind = clamp(b.grind + d, 16, 32); if (a !== b.grind) m.push(`${d > 0 ? 'más grueso' : 'más fino'}: molienda ${b.grind}`); }, ra = d => { const a = b.ratio; b.ratio = +clamp(b.ratio + d, 14, 18).toFixed(1); if (a !== b.ratio) m.push(d > 0 ? 'un poco menos de café' : 'un poco más de café'); };
       // Ácido: faltó extraer. Amargo: se pasó. Las dos cosas a la vez se corrigen con la cantidad, no con el molino
-      let mu = v.acido > 0 && v.amargo > 0 ? 0 : v.amargo > 0 ? 2 : v.acido > 0 ? -2 : v.dulce < 0 && v.cuerpo <= 0 && v.amargo <= 0 ? -1 : 0, ca = v.cuerpo < 0 ? -.8 : v.cuerpo > 0 ? .8 : 0; if (mu && b.ground) { ca += mu > 0 ? .6 : mu < -1 ? -.6 : 0; mu = 0; } if (mu) mo(mu); if (ca) ra(ca);
+      let mu = v.acido > 0 && v.amargo > 0 ? 0 : v.amargo > 0 ? 2 : v.acido > 0 ? -2 : v.dulce < 0 && f >= 0 && v.amargo <= 0 ? -1 : 0, ca = -.6 * f; if (mu && b.ground) { ca += mu > 0 ? .6 : mu < -1 ? -.6 : 0; mu = 0; } if (mu) mo(mu); if (ca) ra(ca);
     }
-    const q = EJES.filter(e => v[e[0]]).map(e => e[1].toLowerCase() + ' ' + (v[e[0]] < 0 ? e[2] : e[3]).toLowerCase()).join(', ') || 'En su punto'; S.log.unshift(Object.assign({ q: q[0].toUpperCase() + q.slice(1), est, v, n: [...si] }, p)); S.log = S.log.slice(0, 60); S.pend = null; rCafe(); cerrar(); toast(m.length ? 'La próxima, ' + m.join(', y ') + '.' : 'Guardado. Repetimos esta receta.');
+    const q = [GUSTO(g), f ? 'la próxima ' + (f < 0 ? 'más suave' : 'más fuerte') : '', ...EJES.filter(e => v[e[0]]).map(e => e[1].toLowerCase() + ' ' + (v[e[0]] < 0 ? e[2] : e[3]).toLowerCase())].filter(Boolean).join(', '); S.log.unshift(Object.assign({ q, gusto: g, f, v, n: [...si] }, p)); S.log = S.log.slice(0, 60); S.pend = null; rCafe(); cerrar(); toast(m.length ? 'La próxima, ' + m.join(', y ') + '.' : g >= 63 ? 'Guardado. Repetimos esta receta.' : 'Guardado.');
   };
 }
 $('empezar').onclick = () => { tick(1); preparar(); }; $('p-rate').onclick = e => { e.stopPropagation(); calificar(); };
@@ -259,9 +286,10 @@ $('foto').onclick = fotoBolsa;
 let M = { on: false, st: 'pause', mode: 0, vol: 30, mute: false, title: '', artist: '', album: '', art: '', pos: 0, len: 0 }, V = null, demo = !N, fail = 0, presets = [], volT = 0, volHold = 0, listening = false, lastListen = 0, misses = 0;
 
 const vinilo = () => M.mode === 40;
+const hayS = () => demo || !!(N && N.subAbre);
 const wi = c => demo ? Promise.resolve('OK') : call('wiim', S.ip, c);
 const cmd = async c => { try { await wi('setPlayerCmd:' + c); setTimeout(poll, 350); } catch (e) { toast('El WiiM no respondió.'); } };
-const dVol = Dial($('d-vol'), { min: 0, max: 100, step: 1, ticks: 100, big: 1, label: 'Volumen', tint: '#d4ac62', html: v => `<div class="num">${v}</div><div>volumen</div>`, on: v => {
+const dVol = Dial($('d-vol'), { min: 0, max: 100, step: 1, ticks: 100, big: 1, label: 'Volumen', tint: '#d4ac62', html: v => `<div class="num">${v}</div><div>${hayS() ? 'parlantes' : 'volumen'}</div>`, on: v => {
   M.vol = v; volHold = Date.now(); clearTimeout(volT); volT = setTimeout(() => wi('setPlayerCmd:vol:' + v).catch(() => toast('El WiiM no respondió.')), 90); } });
 const LP = '<svg viewBox="0 0 200 200"><rect width="200" height="200" fill="#211f1c"/><g class="G"><circle cx="100" cy="100" r="92" fill="#121110"/><g fill="none" stroke="#3a3733"><circle cx="100" cy="100" r="82"/><circle cx="100" cy="100" r="73"/><circle cx="100" cy="100" r="64"/><circle cx="100" cy="100" r="55"/><circle cx="100" cy="100" r="46"/></g><circle cx="100" cy="100" r="32" fill="#d4ac62"/><path d="M100 68A32 32 0 0 1 100 132Z" fill="#cf7f45"/><circle cx="100" cy="100" r="4" fill="#191816"/></g></svg>';
 const uri = s => 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200">' + s + '</svg>');
@@ -284,20 +312,21 @@ window.subLlega = h => {                          // un mensaje puede venir part
   }
 };
 window.subCae = () => { sb.st = sb.v == null ? 'no' : 'pausa'; sb.cola = []; rSub(); };
-const dSub = Dial($('d-sub'), { min: -60, max: 0, step: 1, ticks: 60, big: 1, label: 'Volumen del subwoofer', tint: '#cf7f45', html: v => sb.v == null ? `<div style="font-size:20px;max-width:9em">${esc(sb.msg || 'Conectando…')}</div>` : `<div class="num">${v}<small>dB</small></div><div>subwoofer</div>`, on: v => { sb.v = v; sbU = Date.now(); sbP = v; mandaSub(); } });
-function rSub() { $('d-sub').classList.toggle('espera', sb.v == null && sb.st !== 'mal'); if (!dSub.held && Date.now() - sbU > 1500 && sb.v != null) dSub.set(Math.round(sb.v)); dSub.draw(); }
-function queDial(s) { $('d-vol').hidden = s; $('d-sub').hidden = !s; $('q-g').setAttribute('aria-pressed', !s); $('q-s').setAttribute('aria-pressed', s); if (!s) return; if (demo) { if (sb.v == null) sb.v = -8; return rSub(); } rSub(); conectaSub().catch(() => { }); }
+const dSub = Barra($('d-sub'), { min: -60, max: 0, label: 'Volumen del subwoofer', nombre: 'sub', curva: x => x * x, inversa: x => Math.sqrt(x), html: v => sb.v == null ? (sb.st === 'busca' ? '…' : '–') : v, on: v => { sb.v = v; sbU = Date.now(); sbP = v; mandaSub(); } });
+function rSub() { $('d-sub').classList.toggle('espera', sb.v == null); if (!dSub.held && Date.now() - sbU > 1500 && sb.v != null) dSub.set(Math.round(sb.v)); dSub.draw(); if (sb.v != null && S.subV !== sb.v) S.subV = sb.v; }
+/* Al entrar a Música se conecta callado; si falla, avisa solo cuando lo tocan */
+function subEntra() { if (demo) { if (sb.v == null) sb.v = -8; return rSub(); } if (!hayS()) return; if (S.sub && !S.sub.probar && !sbCx && sb.st !== 'lista') { sb.callado = true; conectaSub().catch(() => { }).finally(() => sb.callado = false); } rSub(); }
 function reposaSub() { clearTimeout(sbT); sbT = setTimeout(() => { if (sbVa || dSub.held) return reposaSub(); sb.st = 'pausa'; N.subCierra(); }, 60000); }    // el subwoofer acepta una sola conexión: se suelta al minuto
 async function leeSub() { const t = Date.now(); for (let i = 0; i < 3; i++) { await call('subManda', leeS()); for (let j = 0; j < 12; j++) { await pausa(100); if (sb.leyo >= t) return true; } } throw new Error('El subwoofer no contesta.'); }
 function conectaSub() { return sbCx || (sbCx = abreSub().finally(() => sbCx = null)); }
 async function abreSub() {
-  if (sb.st === 'lista') return reposaSub(); sb.cola = []; const di = m => { sb.msg = m; rSub(); };
+  if (sb.st === 'lista') return reposaSub(); sb.cola = []; const di = m => { sb.msg = m; if (!sb.callado && sb.v == null && m) toast(m); rSub(); };
   try {
     sb.st = 'busca'; di('Conectando…'); let ok = false; await call('subPermiso');
     if (S.sub) try { await call('subAbre', S.sub.m); ok = true; delete S.sub.probar; save(); } catch (e) { if (S.sub.probar) { S.sub = null; save(); throw e; } }
     if (!ok) { di('Buscando el subwoofer…'); const L = JSON.parse(await call('subBusca')), d = L.find(x => x.s) || (S.sub && L.find(x => x.m === S.sub.m)); if (!d) { if (!S.sub && L.length) eligeSub(L); throw new Error('No encontré el subwoofer.'); } di('Conectando…'); await call('subAbre', d.m); S.sub = { m: d.m, n: d.n }; save(); }
     if (sbP == null) await leeSub(); sb.st = 'lista'; sb.msg = ''; rSub(); reposaSub();
-  } catch (e) { sb.st = 'mal'; di(e.message + ' Toquen para reintentar.'); if (sb.v != null) toast(e.message); throw e; }
+  } catch (e) { sb.st = 'mal'; di(e.message); if (sb.v != null && !sb.callado) toast(e.message); throw e; }
 }
 function eligeSub(L) {
   const F = L.filter(x => x.n).slice(0, 14); hoja(`<h2>¿Cuál es el subwoofer?</h2><p>No se identificó solo. Es el nombre que sale arriba en la app de SVS.</p><div class="row">${F.map((x, i) => `<button class="x" data-i="${i}">${esc(x.n)}</button>`).join('')}</div><button id="no" class="go">Ninguno</button>`);
@@ -310,10 +339,15 @@ async function mandaSub() {                       // mientras giran, va siempre 
     reposaSub(); await pausa(300); if (sbP == null && ult != null) { sbU = 0; await leeSub(); }        // confirma con lo que dice el subwoofer
   } catch (e) { sbP = null; sb.mal = 0; toast(e.message); } finally { sbVa = false; if (sbP != null) mandaSub(); }
 }
-$('q-g').onclick = () => { tick(1); queDial(false); }; $('q-s').onclick = () => { tick(1); queDial(true); }; $('q-seg').hidden = !(demo || (N && N.subAbre)); $('d-sub').addEventListener('click', () => { if (sb.st === 'mal' && !sbCx) { sb.st = 'no'; queDial(true); } });
+$('d-sub').hidden = !hayS(); $('dos').classList.toggle('solo', !hayS());
+$('d-sub').addEventListener('click', () => { if (sb.v == null && !sbCx && !demo) { tick(1); sb.st = 'no'; sb.callado = false; conectaSub().catch(() => { }); } });
+const FEAT = /\s*[([]\s*(?:feat\.?|ft\.?|featuring|with|con)\s+([^)\]]+)[)\]]/i;
+const cabe = (e, max) => { e.style.fontSize = ''; if (!e.clientWidth) return; let f = parseFloat(getComputedStyle(e).fontSize), i = 0; while (i++ < 24 && f > 19 && e.scrollHeight > f * 1.2 * max + 4) { f -= 1.5; e.style.fontSize = f + 'px'; } };
+const caben = () => { cabe($('ct1'), 3); cabe($('ct2'), 2); };
 function rMus() {
   const v = vinilo(), t = v ? (V ? V.title || V.album : 'Vinilo') : M.title || (M.on ? 'Nada sonando' : 'Sin conexión'), a = v ? (V ? [V.artist, V.title ? V.album : ''].filter(Boolean).join(', ') : listening ? 'Escuchando el disco…' : 'Tornamesa') : [M.artist, M.album].filter(Boolean).join(', '), art = v ? (V && V.art) || '' : M.art, play = M.st === 'play' || M.st === 'loading';
-  $('ct1').textContent = $('ct2').textContent = t; $('ca1').textContent = $('ca2').textContent = a;
+  const ft = FEAT.exec(t), tt = ft ? t.replace(FEAT, '').trim() || t : t, aa = ft ? [a, 'Con ' + ft[1].trim()].filter(Boolean).join('. ') : a;
+  if ($('ct2').textContent !== tt || $('ca2').textContent !== aa) { $('ct1').textContent = $('ct2').textContent = tt; $('ca1').textContent = $('ca2').textContent = aa; caben(); }
   const k = 'a' + art; if (k !== artKey) { artKey = k; ['cov1', 'cov2'].forEach(i => { const c = $(i); c.innerHTML = LP; if (/^(https?:|data:image)/.test(art)) { const im = new Image(); im.alt = ''; im.onerror = () => im.remove(); im.src = art; c.appendChild(im); } }); }
   ['cov1', 'cov2'].forEach(i => { const g = $(i).querySelector('.G'); if (g) g.classList.toggle('gira', play); });
   document.querySelectorAll('.pp').forEach(x => x.setAttribute('d', play ? 'M6 5h4v14H6zM14 5h4v14h-4z' : 'M7 4v16l13-8z')); $('fu').textContent = v ? 'Vinilo' + (V && V.lista ? `, canción ${V.i + 1} de ${V.lista.length}` : '') : M.mode === 31 ? 'Spotify' : 'Música'; $('p-next').hidden = v; document.body.style.setProperty('--mu', v ? 'var(--vi)' : 'var(--sp)'); $('cov1').classList.toggle('gira', v && play); suena(play);
@@ -356,6 +390,19 @@ async function reanuda() {                     // pausa normal, y si la sesión 
     }
     sinSpotify();
   } catch (e) { toast('El WiiM no respondió.'); } finally { reanudando = false; }
+}
+/* Los Kanto se duermen a los 15 minutos sin señal. Cada 9 sin música, el WiiM toca un aviso muy agudo que casi nadie oye. No tiene graves: el subwoofer no se entera */
+const TONOS = 'https://procurement.cielorotocr.com/casa-app/celular/'; let ultSon = Date.now();
+const toca = f => wi('setPlayerCmd:playPromptUrl:' + TONOS + f + '.wav');
+async function despiertos() {
+  if (demo || !S.desp || !M.on || M.st === 'play' || M.st === 'loading') { if (M.st === 'play') ultSon = Date.now(); return; } if (!enRed() || Date.now() - ultSon < 9 * 60000) return; ultSon = Date.now();
+  let r = ''; try { r = String(await toca(S.desp === 2 ? 'suave' : 'despierta')); } catch (e) { r = 'sin respuesta'; } S.despR = { t: Date.now(), r: r.slice(0, 40) }; save();
+}
+function parlantes() {
+  const R = S.despR; hoja(`<h2>Parlantes despiertos</h2><p>Si no hay música, cada 9 minutos el WiiM manda un sonidito para que los parlantes no se duerman. No tiene graves, así que no mueve el subwoofer.</p><div class="row">${['No', 'Inaudible', 'Suave'].map((x, i) => `<button class="x" data-d="${i}" aria-pressed="${S.desp === i}">${x}</button>`).join('')}</div>
+  <p style="color:var(--gr)">Inaudible es un tono muy agudo. Si aun así se duermen, prueben Suave: una nota muy bajita que apenas se oye.${R ? ` Último envío: ${new Date(R.t).toLocaleTimeString('es-CR', { hour: 'numeric', minute: '2-digit' })}, respuesta "${esc(R.r)}".` : ''}</p><button id="pa-p">Probar con un sonido que sí se oye</button><button id="no" class="go">Listo</button>`);
+  $('no').onclick = cerrar; $('hoja').querySelectorAll('[data-d]').forEach(b => b.onclick = () => { S.desp = +b.dataset.d; tick(1); save(); parlantes(); });
+  $('pa-p').onclick = async () => { tick(1); if (demo) return; if (!enRed()) return toast('Con el vinilo puesto no se puede. Pasen a Spotify y Wi-Fi.'); try { const r = String(await toca('prueba')); toast(/unknown|fail/i.test(r) ? 'El WiiM no aceptó el sonido.' : 'Enviado. ¿Sonaron dos notas?'); } catch (e) { toast('El WiiM no respondió.'); } };
 }
 async function traePresets() { try { presets = (JSON.parse(await wi('getPresetInfo')).preset_list || []).slice(0, 12); rBar(); rMus(); } catch (e) { } }
 async function sinSpotify() {
@@ -846,8 +893,14 @@ function rLetra() {
   if (le.L) { h.innerHTML = le.L.map((l, i) => `<p data-l="${i}">${l.x ? l.x.split(/\s+/).map(w => `<span>${esc(w)}</span>`).join(' ') : '<span class="pu">•</span> <span class="pu">•</span> <span class="pu">•</span>'}</p>`).join(''); return; }
   h.innerHTML = le.plano && le.st === 'ok' ? le.plano.split('\n').map(l => `<p>${esc(l) || '&nbsp;'}</p>`).join('') : `<p class="av">${{ busca: 'Buscando la letra…', nada: v ? 'Cuando reconozca la canción del disco, busco la letra.' : 'Pongan una canción y aquí sale la letra.', instr: 'Es instrumental. A disfrutar.', no: 'No encontré la letra de esta canción.', red: 'No pude conectarme. Reintento en un momento.' }[le.st] || ''}</p>`;
 }
+/* La frase que va sonando, en pequeño bajo la carátula */
+let frU = null;
+function frase() {
+  const L = S.frase && tocando && (act === 'cuadro' || act === 'musica') ? le.L : null, p = posAhora() + (S.leA || 0) + .15; let i = -1; if (L) while (i + 1 < L.length && L[i + 1].t <= p) i++;
+  const x = i >= 0 && L[i].x && p - L[i].t < 12 ? L[i].x : ''; if (x === frU) return; frU = x; ['fr1', 'fr2'].forEach(k => { const e = $(k); e.classList.remove('va'); void e.offsetWidth; e.textContent = x; if (x) e.classList.add('va'); });
+}
 function animaLetra() {
-  requestAnimationFrame(animaLetra); if (act !== 'letra') return; const h = $('le-l'), p = posAhora() + (S.leA || 0); escuchaRitmo(performance.now()); $('letra').style.setProperty('--g', oido.on ? (oido.golpe * .9).toFixed(3) : '0');
+  requestAnimationFrame(animaLetra); if (act !== 'letra') return frase(); const h = $('le-l'), p = posAhora() + (S.leA || 0); escuchaRitmo(performance.now()); $('letra').style.setProperty('--g', oido.on ? (oido.golpe * .9).toFixed(3) : '0');
   if (!le.L) { if (le.plano) { const d = vinilo() ? (V && V.len) || 0 : M.len / 1000; if (d) h.style.transform = `translateY(${-Math.max(0, h.scrollHeight - h.parentNode.clientHeight * .6) * clamp((p - 8) / (d - 16), 0, 1)}px)`; } else h.style.transform = ''; return; }
   let i = -1; while (i + 1 < le.L.length && le.L[i + 1].t <= p) i++;
   if (i !== leI) { const P = h.children; for (let j = 0; j < P.length; j++) { const d = j - i; P[j].className = d === 0 ? 'ya' : d < 0 ? 'pas' : d < 3 ? 'cer' : ''; if (d !== 0) [...P[j].children].forEach(s => s.className = s.className.replace(/ ?on/, '')); } const c = P[Math.max(0, i)]; h.style.transform = `translateY(${h.parentNode.clientHeight * .42 - c.offsetTop - c.offsetHeight / 2}px)`; leI = i; }
@@ -872,7 +925,7 @@ function visitas(on) {
 
 /* ---------- Latido de estas funciones y datos de ejemplo ---------- */
 function cadaSegundo(n) {
-  if (S.pend && S.pend.av && Date.now() > S.pend.av && !B && !sonando && act === 'cuadro' && !['ov', 'listo', 'visitas'].some(x => $(x).classList.contains('on'))) { delete S.pend.av; save(); ult = Date.now(); calificar(); }      // ya lo probaron: pregunta una vez
+  if (n % 10 === 0) avisoCafe();
   const ya = S.timers.filter(t => t.fin <= Date.now()); if (ya.length) suenaTem(ya); if (S.timers.length || n % 20 === 0) rTem(); anota(); if (S.lugar && Date.now() - climaT > (clima ? 10 : 5) * 60000) traeClima();
 }
 function ejemplos() {
@@ -897,13 +950,14 @@ function ajustes() {
   const chk = (id, t, v) => `<button id="${id}" aria-pressed="${v}" class="x">${t}: ${v ? 'sí' : 'no'}</button>`;
   hoja(`<h2>Ajustes</h2>${N ? `<label>Dirección del WiiM<input id="s-ip" inputmode="decimal" placeholder="192.168.0.20" value="${esc(S.ip)}"></label><div class="row"><button id="s-b" class="x">Buscar WiiM</button><button id="k1" class="x">Clave de Claude: ${N.hasKey('claude') ? 'puesta' : 'falta'}</button><button id="k2" class="x">Clave de AudD: ${N.hasKey('audd') ? 'puesta' : 'falta'}</button></div>` : '<p>La conexión al WiiM, las claves y el Wi-Fi se ponen en la app de la tablet.</p>'}
   ${N ? `<div class="row"><label class="x">Otra red para el QR<input id="s-w" placeholder="${window.WIFI ? 'Usando el QR que ya tiene la app' : ''}" autocomplete="off" value="${esc(S.wifi ? S.wifi.n : '')}"></label><label class="x">Contraseña de la red<input id="s-p" type="password" autocomplete="off" value="${esc(S.wifi ? S.wifi.p : '')}"></label></div>` : ''}
-  <div class="row">${chk('s-s', 'Clic al girar', S.sound)}${!N || N.hasVib() ? `<button id="s-vb" class="x">Vibración: ${(VIB[S.vib] || VIB[2])[0]}</button>` : ''}${N ? chk('s-a', 'Reconocer vinilos solo', S.autoId) : ''}${N && N.oye ? chk('s-r', 'Líneas al ritmo', S.ritmo) + '<button id="s-so" class="x">Sonidos de la cocina</button>' : ''}<button id="s-i" class="x">Volver al cuadro: ${S.idle} min</button></div>
+  <div class="row">${chk('s-s', 'Clic al girar', S.sound)}${!N || N.hasVib() ? `<button id="s-vb" class="x">Vibración: ${(VIB[S.vib] || VIB[2])[0]}</button>` : ''}${N ? chk('s-a', 'Reconocer vinilos solo', S.autoId) : ''}${N && N.oye ? chk('s-r', 'Líneas al ritmo', S.ritmo) + chk('s-fr', 'Letra bajo la carátula', S.frase) + '<button id="s-de" class="x">Parlantes despiertos</button><button id="s-so" class="x">Sonidos de la cocina</button>' : ''}<button id="s-i" class="x">Volver al cuadro: ${S.idle} min</button></div>
   <div class="row"><label class="x">Lugar para el clima${climaE ? ' (' + climaE + ')' : ''}<input id="s-l" maxlength="60" placeholder="Ej.: Escazú" value="${esc(S.lugar ? S.lugar.n : '')}"></label><label class="x">Lo que no comemos (para las recetas)<input id="s-no" maxlength="120" value="${esc(S.no)}"></label></div>
   ${N ? `<p>${N.hasVib() ? 'Esta tablet tiene motor de vibración.' : 'Esta tablet no tiene motor de vibración: el clic lo reemplaza.'}</p>` : ''}${N && N.version ? `<button id="s-v">Versión ${N.version()}. Buscar actualización</button>` : ''}<button id="no" class="go">Listo</button>`);
   if ($('s-v')) $('s-v').onclick = async () => { leer(); toast('Buscando…'); try { const r = await call('actualizar'); if (hayNueva || /lista/.test(r)) { toast('Instalando la versión nueva…'); hayNueva = false; save(); await pausa(700); return N.aplicar(); } toast(r); } catch (e) { toast(e.message); } };
   const leer = () => { if ($('s-ip')) { const x = $('s-ip').value.trim().replace(',', '.'); if (x !== S.ip) { S.ip = x; fail = 0; poll.p = 0; poll(); } S.wifi = { n: $('s-w').value.trim(), p: $('s-p').value }; rWifi(); } S.no = $('s-no').value.trim(); const lu = $('s-l').value.trim(); if (lu !== (S.lugar ? S.lugar.n : '')) ponLugar(lu); save(); };
   if (N) { $('s-b').onclick = () => { leer(); buscar(); }; $('k1').onclick = () => { leer(); N.setKey('claude'); }; $('k2').onclick = () => { leer(); N.setKey('audd'); }; $('s-a').onclick = () => { S.autoId = !S.autoId; leer(); ajustes(); }; }
   $('hoja').querySelectorAll('input').forEach(i => i.onchange = leer);      // se guarda al salir de cada campo, no solo con Listo
+  if ($('s-fr')) $('s-fr').onclick = () => { S.frase = !S.frase; tick(1); leer(); ajustes(); }; if ($('s-de')) $('s-de').onclick = () => { leer(); tick(1); parlantes(); };
   if ($('s-so')) $('s-so').onclick = () => { leer(); tick(1); sonidos(); };
   if ($('s-r')) $('s-r').onclick = () => { S.ritmo = !S.ritmo; oido.falla = false; tick(1); leer(); atiende(); ajustes(); };
   if ($('s-vb')) $('s-vb').onclick = () => { S.vib = ((S.vib == null ? 2 : S.vib) + 1) % VIB.length; tick(1); leer(); ajustes(); };
@@ -988,26 +1042,27 @@ function oyeCocina() {
   if (!pip.piso || pip.piso.length !== b.length) { pip.piso = Float32Array.from(b); pip.nace = t; } const pi = pip.piso; for (let i = 20; i < 340; i++) pi[i] += (b[i] - pi[i]) * (b[i] > pi[i] ? .012 : .03); if (t - pip.nace < 1500) return;
   // 1. Cualquier tono limpio: sirve para aprender
   let k = 0, mx = -200; for (let i = Math.round(900 / hz); i < 7000 / hz; i++) if (b[i] > mx) { mx = b[i]; k = i; }
-  const f = k * hz, z = saliente(b, hz, f), so = mx - Math.max(pi[k - 1], pi[k], pi[k + 1]), hay = mx > -78 && z.s > 22 && so > 16, c = pip.cur;
+  pip.k = k; const f = k * hz, z = saliente(b, hz, f), so = mx - Math.max(pi[k - 1], pi[k], pi[k + 1]), hay = mx > -78 && z.s > 22 && so > 16, c = pip.cur;
   if (hay && c && Math.abs(f - c.f) / c.f < .03) { c.fin = t; c.lv = Math.max(c.lv, mx); c.so = Math.max(c.so, so); c.n++; }
   else { if (c && (hay || t - c.fin > 75)) { const d = c.fin - c.t + 30; if (c.n > 2 && c.n * 30 > d * .55 && d >= 60 && d < 2600) pip.seq.push({ f: Math.round(c.f), t: c.t, d: Math.round(d), lv: Math.round(c.lv), so: Math.round(c.so) }); pip.cur = null; } if (hay && !pip.cur) pip.cur = { f, t, fin: t, lv: mx, so, n: 1 }; }
-  if (pip.seq.length && !pip.cur) { const u = pip.seq[pip.seq.length - 1]; if (t - u.t - u.d > 1300) { const q = pip.seq; pip.seq = []; if (q.length <= 10) { pip.oidos = [...(pip.oidos || []), { t: Date.now(), q }].slice(-20); if (pip.lec) pip.lec(q); } } }
+  if (pip.seq.length && !pip.cur) { const u = pip.seq[pip.seq.length - 1]; if (t - u.t - u.d > 1300) { const q = pip.seq; pip.seq = []; if (q.length <= 10) { pip.oidos = [...(pip.oidos || []), { t: Date.now(), q }].slice(-20); if (pip.lec) pip.lec(q); else raro(q); } } }
   // 2. Los que ya conoce: sigue solo su frecuencia, y así los distingue aunque haya música
-  if (S.nin && S.oreja && !pip.lec) for (const cual of ['ini', 'fin']) { const T = S.nin[cual]; if (T) sigue(cual, T, b, hz, t); }
+  if (S.nin && S.oreja && !pip.lec) for (const cual of ['ini', 'fin', 'agua']) { const T = S.nin[cual]; if (T) sigue(cual, T, b, hz, t); }
   molino(b, hz, t);
 }
 function sigue(cual, T, b, hz, t) {
   const F = pip.fil[cual] || (pip.fil[cual] = { L: [], on: {}, ya: 0 }), fs = [...new Set(T.map(x => x.f))].filter((x, i, a) => a.findIndex(y => Math.abs(y - x) / x < .03) === i);
-  for (const f of fs) { const s = saliente(b, hz, f), i = Math.round(f / hz), on = s.s > 13 && s.p > Math.min(...T.map(x => x.lv)) - 12 && s.p > -80 && s.p > Math.max(pip.piso[i - 1], pip.piso[i], pip.piso[i + 1]) + Math.max(11, Math.min(...T.map(x => x.so || 0)) - 13), o = F.on[f]; if (on) { if (o) { o.fin = t; o.n++; o.lv = Math.max(o.lv, s.p); } else F.on[f] = { t, fin: t, lv: s.p, n: 1 }; } else if (o && t - o.fin > 75) { if (o.n > 1 && o.n * 30 > (o.fin - o.t) * .55) F.L.push({ f, t: o.t, d: o.fin - o.t + 30, fin: o.fin, lv: o.lv }); F.on[f] = null; } }
+  for (const f of fs) { const s = saliente(b, hz, f), i = Math.round(f / hz), on = s.s > 13 && s.p > Math.min(...T.map(x => x.lv)) - 12 && s.p > -80 && s.p > Math.max(pip.piso[i - 1], pip.piso[i], pip.piso[i + 1]) + clamp(Math.min(...T.map(x => x.so || 0)) - 13, 11, 18), o = F.on[f]; const puro = on && pip.k === undefined ? 0 : on && Math.abs(pip.k * hz - f) / f < .03 ? 1 : 0; if (on) { if (o) { o.fin = t; o.n++; o.pu += puro; o.lv = Math.max(o.lv, s.p); } else F.on[f] = { t, fin: t, lv: s.p, n: 1, pu: puro }; } else if (o && t - o.fin > 75) { if (o.n > 1 && o.n * 30 > (o.fin - o.t) * .55) F.L.push({ f, t: o.t, d: o.fin - o.t + 30, fin: o.fin, lv: o.lv, lim: o.pu / o.n }); F.on[f] = null; } }
   F.L = F.L.filter(x => t - x.fin < 15000); if (!F.L.length || Object.values(F.on).some(Boolean)) return; F.L.sort((x, y) => x.t - y.t); const u = F.L[F.L.length - 1], hue = T.slice(1).map((x, i) => x.t - T[i].t - T[i].d), corte = Math.max(900, ...hue.map(x => x * 1.5)); if (t - u.fin < corte || F.ya === u.t) return; F.ya = u.t;
   const g = [u]; for (let i = F.L.length - 2; i >= 0 && g[0].t - F.L[i].fin < corte; i--) g.unshift(F.L[i]); if (g.length !== T.length) return;
-  const va = g.every((x, i) => Math.abs(x.d - T[i].d) <= Math.max(75, T[i].d * .28) && x.d > T[i].d * .55 && Math.abs(x.lv - T[i].lv) < 13 && Math.abs(x.f - T[i].f) / T[i].f < .035 && (!i || Math.abs(x.t - g[i - 1].fin - hue[i - 1]) <= Math.max(130, hue[i - 1] * .35))); if (va) oyoNinja(cual, Date.now() - (t - g[0].t));
+  const va = g.every((x, i) => Math.abs(x.d - T[i].d) <= Math.max(75, T[i].d * .28) && x.d > T[i].d * .55 && Math.abs(x.lv - T[i].lv) < 13 && Math.abs(x.f - T[i].f) / T[i].f < .035 && (!i || Math.abs(x.t - g[i - 1].fin - hue[i - 1]) <= Math.max(130, hue[i - 1] * .35))); if (va) oyoNinja(cual, Date.now() - (t - g[0].t), g.every((x, i) => Math.abs(x.lv - T[i].lv) < 8 && x.lim > .7 && Math.abs(x.d - T[i].d) <= Math.max(50, T[i].d * .18)));
 }
-/* Un pitido suelto se parece a muchas cosas: solo cuenta como inicio si hace poco sonó el molino o prepararon la receta */
-const hayCafe = () => !!$('mo-l') || (prep && Date.now() - prep.t < 15 * 60000) || Date.now() - (mol.oyo || 0) < 15 * 60000;
-function oyoNinja(cual, cuando) {
-  if (cual === 'ini' && !B && !hayCafe()) return;
-  if (cual === 'ini') { if (B) { if (B.solo && Date.now() - B.t < 45000) { B.t = cuando; save(); reloj(); return; } } else if (!$('listo').classList.contains('on') || Date.now() - cuando > 0) { const p = prep && Date.now() - prep.t < 15 * 60000 ? prep.g : Math.round(receta().g * 10) / 10; if ($('ov').classList.contains('on') && !$('mo-l') && !$('pa2')) return; $('listo').classList.remove('on'); empiezaCafe(p, true); B.t = cuando; ult = Date.now(); save(); toast('Escuché la Ninja. ¡Empezó el café!'); return; } }
+/* Con molino o Preparar antes, basta que se parezca. Sin eso tiene que ser casi idéntico; y si se equivocó dos veces, vuelve a pedirlo */
+const hayCafe = () => !!$('mo-l') || !!$('pa2') || (prep && Date.now() - prep.t < 15 * 60000) || Date.now() - (mol.oyo || 0) < 15 * 60000;
+function oyoNinja(cual, cuando, fino) {
+  if (cual === 'agua') { if (Date.now() - (pip.agua || 0) < 60000 || $('ov').classList.contains('on')) return; pip.agua = Date.now(); if (B) { B.agua = 1; save(); } ult = Date.now(); vibra(1); hoja(`<h2>A la Ninja le falta agua</h2><p style="font-size:21px">Llenen el tanque${B ? ' para que termine el café. Este no lo cuento para el tiempo' : ''}.</p><button id="no" class="go">Listo</button>`); $('no').onclick = cerrar; return; }
+  if (cual === 'ini' && !B && !hayCafe() && (!fino || (S.nin.no || 0) > 1)) return;
+  if (cual === 'ini') { if (B) { if (B.solo && Date.now() - B.t < 45000) { B.t = cuando; save(); reloj(); return; } } else if (!$('listo').classList.contains('on') || Date.now() - cuando > 0) { const p = prep && Date.now() - prep.t < 15 * 60000 ? prep.g : Math.round(receta().g * 10) / 10; if ($('ov').classList.contains('on') && !$('mo-l') && !$('pa2')) return; $('listo').classList.remove('on'); const su = !hayCafe(); empiezaCafe(p, true); B.suelto = su; B.t = cuando; ult = Date.now(); save(); toast('Escuché la Ninja. ¡Empezó el café!'); return; } }
   if (cual === 'fin' || (S.nin.fin && iguales(S.nin.ini, S.nin.fin))) { if (!B) return; const e = estima(B), s = (Date.now() - B.t) / 1000; if (s < Math.max(60, e ? e.s * .45 : 0)) return; terminaCafe(true); }
 }
 const iguales = (a, b) => !!a && !!b && a.length === b.length && a.every((x, i) => Math.abs(x.f - b[i].f) / x.f < .035 && Math.abs(x.d - b[i].d) < 100);
@@ -1022,21 +1077,28 @@ function molino(b, hz, t) {
   else if (P && S.oreja && fuerte && parecido > Math.min(.985, .95 + .012 * (P.x || 0)) && mol.va < Math.max(2.4, (P.va || 0) * 1.5) && mol.slv > P.lv - 8 && mol.on > 3500 && !B && !$('ov').classList.contains('on') && !receta().b.ground && Date.now() - mol.abre > 180000) { const ya = mol.on; mol.abre = Date.now(); ult = Date.now(); ir('cafe'); preparar(1); mol.t = ya; $('no').onclick = () => { P.x = (P.x || 0) + 1; save(); mol.oyo = 0; cerrar(); }; toast('Escuché el molino.'); }
 }
 const cosV = (a, b) => { const c = x => { const m = x.reduce((p, q) => p + q, 0) / x.length; return x.map(y => y - m); }, p = c(a), q = c(b); let s = 0, x = 0, y = 0; p.forEach((z, i) => { s += z * q[i]; x += z * z; y += q[i] * q[i]; }); return s / (Math.sqrt(x * y) || 1); };
+/* La misma chicharra de la Ninja con un ritmo que no conoce: pregunta qué fue */
+function raro(q) {
+  const N1 = S.nin, c = N1 && [N1.fin, N1.ini].filter(Boolean); if (demo || !S.oreja || !c || !c.length || Date.now() - (pip.preg || 0) < 90000 || (q.length < 2 && !B)) return; if (!q.every(x => x.so >= 20 && c.some(T => Math.abs(T[0].f - x.f) / x.f < .02 && Math.abs(T[0].lv - x.lv) < 12))) return;
+  const ig = T => T && T.length === q.length && T.every((x, i) => Math.abs(x.d - q[i].d) <= Math.max(90, x.d * .35)); if (ig(N1.ini) || ig(N1.fin) || ig(N1.agua) || (N1.nada || []).some(ig) || (B && Date.now() - B.t < 8000)) return; pip.preg = Date.now();
+  setTimeout(() => { if ($('ov').classList.contains('on') || $('listo').classList.contains('on')) return; ult = Date.now(); hoja(`<h2>La Ninja hizo otro sonido</h2><p style="font-size:21px">Escuché ${textoPip(q)}. ¿Qué fue?</p><div class="row"><button class="x" data-q="agua">Falta agua</button><button class="x" data-q="fin">Café listo</button><button class="x" data-q="nada">Nada importante</button></div><button id="no">No sé</button>`); $('no').onclick = cerrar;
+    $('hoja').querySelectorAll('[data-q]').forEach(b => b.onclick = () => { tick(1); const k = b.dataset.q; cerrar(); if (k === 'nada') { S.nin.nada = [...(S.nin.nada || []), q.map(x => ({ f: x.f, d: x.d }))].slice(-6); save(); } else { guardaPip(k, q); if (k === 'agua' && B) B.agua = 1; if (k === 'fin' && B) terminaCafe(true); } toast('Aprendido.'); }); }, 600);
+}
 /* Aprender solo: si tocaron el botón justo después de un sonido, pregunta una vez si era la Ninja */
 function aprendePip(cual, ms) {
-  if (demo || !S.oreja || (S.nin && S.nin[cual])) return; const fz = q => Math.min(...q.map(x => x.so)) + (S.nin && Object.values(S.nin).some(T => T && Math.abs(T[0].f - q[0].f) / q[0].f < .03) ? 12 : 0), u = (pip.oidos || []).filter(x => Date.now() - x.t < ms && Math.min(...x.q.map(y => y.so)) >= 20).sort((x, y) => fz(y.q) - fz(x.q))[0]; if (!u) return;      // el más claro, no el último const n = cual === 'ini' ? 'empezar' : 'terminar';
+  if (demo || !S.oreja || (S.nin && S.nin[cual])) return; const fz = q => Math.min(...q.map(x => x.so)) + (S.nin && Object.values(S.nin).some(T => Array.isArray(T) && T[0] && T[0].lv && Math.abs(T[0].f - q[0].f) / q[0].f < .03) ? 12 : 0), u = (pip.oidos || []).filter(x => Date.now() - x.t < ms && Math.min(...x.q.map(y => y.so)) >= 20).sort((x, y) => fz(y.q) - fz(x.q))[0]; if (!u) return;      // el más claro, no el último const n = cual === 'ini' ? 'empezar' : 'terminar';
   setTimeout(() => { if ($('ov').classList.contains('on')) return; hoja(`<h2>Escuché ${textoPip(u.q)}</h2><p style="font-size:21px">¿Era la Ninja al ${n}? Si es así, la próxima vez lo hago solo.</p><div class="row"><button id="no" class="x">No era</button><button id="si" class="go x">Sí, era la Ninja</button></div>`); $('no').onclick = cerrar; $('si').onclick = () => { tick(1); guardaPip(cual, u.q); cerrar(); toast('Aprendido.'); }; }, cual === 'fin' ? 200 : 1800);
 }
-function guardaPip(cual, q) { (S.nin || (S.nin = {}))[cual] = q.map(x => ({ f: x.f, t: Math.round(x.t - q[0].t), d: x.d, lv: x.lv, so: x.so })); pip.fil = {}; save(); }
+function guardaPip(cual, q) { (S.nin || (S.nin = {}))[cual] = q.map(x => ({ f: x.f, t: Math.round(x.t - q[0].t), d: x.d, lv: x.lv, so: x.so })); if (cual === 'ini') S.nin.no = 0; pip.fil = {}; save(); }
 function sonidos() {
   const N1 = S.nin || {}, e = x => x ? textoPip(x) : 'todavía no lo conoce'; pip.lec = null;
-  hoja(`<h2 id="nj">Sonidos de la cocina</h2><p>Casa escucha la cafetera y el molino con el micrófono de la tablet. No graba ni manda nada afuera. El pitido de inicio solo cuenta si antes molieron o tocaron Preparar.</p><div class="row"><button id="nj-o" class="x" aria-pressed="${S.oreja}">Escuchar: ${S.oreja ? 'sí' : 'no'}</button></div>
-  <div class="li"><button id="nj-i">Empieza el café<br><small>${e(N1.ini)}</small></button>${N1.ini ? '<button data-b="ini">Olvidar</button>' : ''}</div><div class="li"><button id="nj-f">Café listo<br><small>${e(N1.fin)}</small></button>${N1.fin ? '<button data-b="fin">Olvidar</button>' : ''}</div><div class="li"><button disabled>Molino<br><small>${S.molino ? 'ya lo conoce' : 'lo aprende solo la próxima vez que muelan'}</small></button>${S.molino ? '<button data-b="mol">Olvidar</button>' : ''}</div><button id="no" class="go">Listo</button>`);
-  $('no').onclick = cerrar; $('nj-o').onclick = () => { S.oreja = !S.oreja; tick(1); save(); atiende(); sonidos(); }; $('nj-i').onclick = () => ensena('ini'); $('nj-f').onclick = () => ensena('fin');
+  hoja(`<h2 id="nj">Sonidos de la cocina</h2><p>Casa escucha la cafetera y el molino con el micrófono de la tablet. No graba ni manda nada afuera. Si la Ninja hace un sonido que no conoce, pregunta qué fue.</p><div class="row"><button id="nj-o" class="x" aria-pressed="${S.oreja}">Escuchar: ${S.oreja ? 'sí' : 'no'}</button></div>
+  <div class="li"><button id="nj-i">Empieza el café<br><small>${e(N1.ini)}</small></button>${N1.ini ? '<button data-b="ini">Olvidar</button>' : ''}</div><div class="li"><button id="nj-f">Café listo<br><small>${e(N1.fin)}</small></button>${N1.fin ? '<button data-b="fin">Olvidar</button>' : ''}</div><div class="li"><button id="nj-a">Falta agua<br><small>${e(N1.agua)}</small></button>${N1.agua ? '<button data-b="agua">Olvidar</button>' : ''}</div><div class="li"><button disabled>Molino<br><small>${S.molino ? 'ya lo conoce' : 'lo aprende solo la próxima vez que muelan'}</small></button>${S.molino ? '<button data-b="mol">Olvidar</button>' : ''}</div><button id="no" class="go">Listo</button>`);
+  $('no').onclick = cerrar; $('nj-o').onclick = () => { S.oreja = !S.oreja; tick(1); save(); atiende(); sonidos(); }; $('nj-i').onclick = () => ensena('ini'); $('nj-f').onclick = () => ensena('fin'); $('nj-a').onclick = () => ensena('agua');
   $('hoja').querySelectorAll('[data-b]').forEach(b => b.onclick = () => { tick(1); if (b.dataset.b === 'mol') S.molino = null; else delete S.nin[b.dataset.b]; pip.fil = {}; save(); sonidos(); });
 }
 function ensena(cual) {
-  if (!N || !N.oye) return toast('En la tablet, aquí aprende el sonido.'); tick(1); hoja(`<h2 id="nj">${cual === 'ini' ? 'Sonido al empezar' : 'Sonido de café listo'}</h2><p style="font-size:21px">Hagan sonar la Ninja, o acerquen un celular con el sonido grabado.</p><p id="nj-t" style="color:var(--co);font-size:24px">Escuchando…</p><div class="row"><button id="no" class="x">Cancelar</button><button id="si" class="go x" hidden>Es ese</button></div>`);
+  if (!N || !N.oye) return toast('En la tablet, aquí aprende el sonido.'); tick(1); hoja(`<h2 id="nj">${{ ini: 'Sonido al empezar', fin: 'Sonido de café listo', agua: 'Sonido de falta de agua' }[cual]}</h2><p style="font-size:21px">Hagan sonar la Ninja, o acerquen un celular con el sonido grabado.</p><p id="nj-t" style="color:var(--co);font-size:24px">Escuchando…</p><div class="row"><button id="no" class="x">Cancelar</button><button id="si" class="go x" hidden>Es ese</button></div>`);
   let q = null; onClose = () => { pip.lec = null; }; pip.lec = x => { q = x; ult = Date.now(); if ($('nj-t')) { $('nj-t').textContent = 'Escuché ' + textoPip(x) + '.'; $('si').hidden = false; } }; oido.falla = false; atiende();
   $('no').onclick = () => { cerrar(); sonidos(); }; $('si').onclick = () => { tick(1); guardaPip(cual, q); cerrar(); sonidos(); toast('Aprendido.'); };
 }
@@ -1153,12 +1215,12 @@ function ir(s) {
   h.style.setProperty('--ix', (centro ? b.width / 2 : toque.x - b.left) + 'px'); h.style.setProperty('--iy', (centro ? b.height / 2 : toque.y - b.top) + 'px'); h.style.setProperty('--it', mio ? '.68s' : '1.5s'); piezas(de, con);
   const v = viaje = document.startViewTransition(() => { muestra(s); piezas(s, con); }), fin = () => { if (viaje === v) { viaje = null; piezas(); } }; v.ready.catch(() => { }); v.finished.then(fin, fin);
 }
-function muestra(s) { if (s !== 'musica' && !$('d-sub').hidden) queDial(false); ['cuadro', 'cafe', 'musica', 'vinos', 'cocina', 'casa', 'spot', 'letra'].forEach(x => { $(x === 'casa' ? 'casap' : x).classList.toggle('on', x === s); if ($('n-' + x)) $('n-' + x).setAttribute('aria-pressed', x === s || x === 'musica' && (s === 'spot' || s === 'letra')); }); if (s === 'musica') { poll(); if (!demo && M.on) traePresets(); } atiende(); if (s === 'vinos') rVinos(); if (s === 'cocina') rTem(); if (s === 'casa') rNotas(); if (s === 'spot') rSpot(); if (s === 'letra') { leI = -2; traeLetra(); rLetra(); } brillo(); }
+function muestra(s) { ['cuadro', 'cafe', 'musica', 'vinos', 'cocina', 'casa', 'spot', 'letra'].forEach(x => { $(x === 'casa' ? 'casap' : x).classList.toggle('on', x === s); if ($('n-' + x)) $('n-' + x).setAttribute('aria-pressed', x === s || x === 'musica' && (s === 'spot' || s === 'letra')); }); if (s === 'musica') { poll(); if (!demo && M.on) traePresets(); } atiende(); caben(); if (s === 'musica') subEntra(); if (s === 'vinos') rVinos(); if (s === 'cocina') rTem(); if (s === 'casa') rNotas(); if (s === 'spot') rSpot(); if (s === 'letra') { leI = -2; traeLetra(); rLetra(); } brillo(); }
 ['cuadro', 'cafe', 'musica', 'vinos', 'cocina', 'casa'].forEach(x => $('n-' + x).onclick = () => { tick(1); ir(x); }); $('n-set').onclick = () => { tick(1); ajustes(); };
 $('p-cafe').onclick = () => { tick(1); ir('cafe'); }; $('mus').onclick = $('cen').onclick = () => { if (M.st === 'play') ir('musica'); else if (B) ir('cafe'); };
 ['pointerdown', 'keydown'].forEach(t => addEventListener(t, () => { ult = Date.now(); document.body.classList.remove('quieto'); brillo(); }, true));
 let n = 0; setInterval(() => {
-  n++; reloj(); atiende(); sigueVinilo(); cadaSegundo(n); if (act === 'letra') { if (tocando) ult = Math.max(ult, Date.now() - 60000); traeLetra(); } document.body.classList.toggle('quieto', (act === 'cuadro' || act === 'letra' && tocando) && Date.now() - ult > 15000); if (M.st === 'play' && M.len) { M.pos = Math.min(M.len, M.pos + 1000); if (demo) rMus(); }
+  n++; if (n % 15 === 0) despiertos(); reloj(); atiende(); sigueVinilo(); cadaSegundo(n); if (act === 'letra') { if (tocando) ult = Math.max(ult, Date.now() - 60000); traeLetra(); } else if (S.frase && tocando && !document.hidden && (act === 'cuadro' || act === 'musica')) traeLetra(); document.body.classList.toggle('quieto', (act === 'cuadro' || act === 'letra' && tocando) && Date.now() - ult > 15000); if (M.st === 'play' && M.len) { M.pos = Math.min(M.len, M.pos + 1000); if (demo) rMus(); }
   if (n % (act === 'musica' || act === 'letra' ? 2 : 5) === 0 && !demo) poll(); if (n % 20 === 0) brillo(); aplicaSiPuede();
   if (N && n > 3600 && new Date().getHours() === 4 && M.st !== 'play' && !B) location.reload();   // refresco diario de madrugada
   if (act !== 'cuadro' && !$('ov').classList.contains('on') && !$('listo').classList.contains('on') && Date.now() - ult > S.idle * 60000) ir('cuadro');
