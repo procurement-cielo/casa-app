@@ -1,0 +1,10 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/todo" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:background="@drawable/fondo" android:padding="14dp">
+<FrameLayout android:id="@+id/nota" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
+<ImageView android:id="@+id/dibujo" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitCenter" android:visibility="gone" android:contentDescription="Dibujo"/>
+<TextView android:id="@+id/texto" android:layout_width="match_parent" android:layout_height="match_parent" android:gravity="center_vertical" android:textColor="#f3ead7" android:textSize="19sp" android:fontFamily="sans-serif-light" android:maxLines="6" android:ellipsize="end" android:text="Todavía no hay notitas."/>
+</FrameLayout>
+<TextView android:id="@+id/quien" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:textColor="#a4977f" android:textSize="12sp" android:maxLines="1" android:ellipsize="end"/>
+<LinearLayout android:layout_width="match_parent" android:layout_height="42dp" android:layout_marginTop="8dp" android:orientation="horizontal">
+<TextView android:id="@+id/escribir" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:gravity="center" android:background="@drawable/lleno" android:textColor="#140f07" android:textSize="15sp" android:text="Escribir"/>
+<TextView android:id="@+id/dibujar" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:layout_marginLeft="8dp" android:gravity="center" android:background="@drawable/boton" android:textColor="#f3ead7" android:textSize="15sp" android:text="Dibujar"/>
+</LinearLayout></LinearLayout>

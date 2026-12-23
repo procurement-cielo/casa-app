@@ -7,6 +7,8 @@ const lee = k => { try { return localStorage.getItem(k); } catch (e) { return nu
 let P = null, llave = null, es = null, L = [], mias = {}, quien = +(lee('casa-yo') || 0), dib = false, hay = false, E = {}, tCorte = 0;
 const dato = h => { try { const p = JSON.parse(decodeURIComponent(escape(atob(h.replace(/-/g, '+').replace(/_/g, '/'))))); return /^casa-[0-9a-f]{32}$/.test(p.c) && p.k ? p : null; } catch (e) { return null; } };
 const est = t => $('est').textContent = t;
+/* Dentro de la app del celular (celular-app/): widget, avisos y una ventanita rápida (?r=t escribe, ?r=d dibuja) */
+const APP = window.CasaApp || null, RAP = APP ? new URLSearchParams(location.search).get('r') : null, soy = () => { if (APP && P) APP.yo(P.n[quien] || P.n[0] || 'Celular'); };
 
 const nube = async (ruta, met, d) => { const r = await fetch(`${BASE}/casa/${P.c}/${ruta}.json`, met ? { method: met, body: JSON.stringify(d) } : {}); if (!r.ok) throw new Error(r.status === 401 ? 'La base de datos está cerrada. Revisen las reglas en Firebase.' : 'No se pudo mandar.'); return r.json(); };
 const cifra = async o => { const iv = crypto.getRandomValues(new Uint8Array(12)), c = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, llave, new TextEncoder().encode(JSON.stringify(o)))), u = new Uint8Array(12 + c.length); u.set(iv); u.set(c, 12); return b64(u); };
@@ -15,7 +17,7 @@ const manda = async o => nube('m', 'POST', { x: await cifra(o) });
 /* E es el estado que publica la tablet: v, última señal; l, lo que hay en la pared; c, fecha de la copia */
 const señal = () => { const m = (Date.now() - (E.v || 0)) / 60000; est(!E.v ? 'Todavía no hay señal de la tablet. Lo que manden le llega cuando se conecte.' : m < 25 ? 'Conectado con la tablet.' : `La tablet está sin conexión desde ${new Date(E.v).toLocaleString('es-CR', { weekday: 'short', hour: 'numeric', minute: '2-digit' })}. Lo que manden le llega cuando vuelva.`); };
 let lU = '', cU = 0; async function cambio() {
-  señal(); if (E.l && E.l !== lU) { lU = E.l; try { const l = await abreO(E.l); if (Array.isArray(l) && lU === E.l) { L = l; L.forEach(z => delete mias[z.id]); pinta(); } } catch (e) { } }
+  señal(); if (E.l && E.l !== lU) { lU = E.l; try { const l = await abreO(E.l); if (Array.isArray(l) && lU === E.l) { L = l; L.forEach(z => delete mias[z.id]); pinta(); if (APP) APP.cambio(); } } catch (e) { } }
   if (E.c && E.c !== cU) { cU = E.c; if (E.c < 0) { if (pideC) { pideC = false; dice('La tablet no pudo hacer la copia. Prueben más tarde.'); } } else if (!copia || E.c > copia.t) recibe(); else if (pideC) { pideC = false; pintaC(); } }
 }
 function abre() {
@@ -55,14 +57,16 @@ $('cv').onpointerdown = e => { a = at(e); hay = true; try { $('cv').setPointerCa
 $('en').onclick = async () => {
   const o = { id: 'n' + Date.now() + Math.random().toString(36).slice(2, 6), t: Date.now(), de: P.n[quien] || P.n[0] || 'Celular' };
   if (dib) { if (!hay) return est('Todavía no hay nada dibujado.'); const c = document.createElement('canvas'); c.width = 384; c.height = 216; c.getContext('2d').drawImage($('cv'), 0, 0, 384, 216); o.img = c.toDataURL('image/png'); } else { o.txt = $('tx').value.trim(); if (!o.txt) return est('Escriban algo primero.'); }
-  $('en').disabled = true; try { mias[o.id] = o; await manda({ q: 'nota', o }); if (dib) $('bo').click(); else $('tx').value = ''; pinta(); } catch (e) { delete mias[o.id]; est(e instanceof TypeError ? 'No hay conexión. La nota sigue escrita: prueben de nuevo.' : e.message); } $('en').disabled = false;
+  $('en').disabled = true; try { mias[o.id] = o; await manda({ q: 'nota', o }); if (dib) $('bo').click(); else $('tx').value = ''; pinta(); if (RAP) APP.listo(); } catch (e) { delete mias[o.id]; est(e instanceof TypeError ? 'No hay conexión. La nota sigue escrita: prueben de nuevo.' : e.message); } $('en').disabled = false;
 };
 async function arranca() {
   const h = dato(location.hash.slice(1)); if (h) pon('casa-par', location.hash.slice(1)); P = h || dato(lee('casa-par') || '');
-  if (!P) { est('Para conectar este celular, abran Casa en la tablet, toquen "Celular" y escaneen el código.'); return; }
+  if (!P) { est(APP ? 'Falta conectar. Escaneen el código de la tablet con la cámara; en la página que se abre, toquen "Pasar a la app Casa".' : 'Para conectar este celular, abran Casa en la tablet, toquen "Celular" y escaneen el código.'); return; }
   P.n = (P.n || []).filter(z => typeof z === 'string'); if (!location.hash) history.replaceState(null, '', location.search + '#' + lee('casa-par'));   // así el ícono de inicio guarda la conexión
   llave = await crypto.subtle.importKey('raw', de64(P.k), 'AES-GCM', false, ['encrypt', 'decrypt']); $('app').hidden = false; $('yo').hidden = P.n.length < 2;
-  $('yo').replaceChildren(...P.n.map((n, i) => { const b = document.createElement('button'); b.textContent = 'Soy ' + n; b.setAttribute('aria-pressed', i === quien); b.onclick = () => { quien = i; pon('casa-yo', i); [...$('yo').children].forEach((c, j) => c.setAttribute('aria-pressed', j === i)); }; return b; })); pinta(); try { copia = await bdUsa('readonly', s => s.get('ultima')); if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => { }); } catch (e) { } pintaC(); abre();
+  $('yo').replaceChildren(...P.n.map((n, i) => { const b = document.createElement('button'); b.textContent = 'Soy ' + n; b.setAttribute('aria-pressed', i === quien); b.onclick = () => { quien = i; pon('casa-yo', i); soy(); [...$('yo').children].forEach((c, j) => c.setAttribute('aria-pressed', j === i)); }; return b; })); pinta(); try { copia = await bdUsa('readonly', s => s.get('ultima')); if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => { }); } catch (e) { } pintaC(); abre(); soy();
+  if (APP) { $('c-g').style.display = $('c-a').style.display = 'none'; if (RAP) { document.body.classList.add('rap'); $('yo').classList.toggle('ya', lee('casa-yo') !== null); modo(RAP === 'd'); if (RAP === 't') setTimeout(() => { $('tx').focus(); APP.teclado(); }, 350); } }
+  else if (/Android/i.test(navigator.userAgent)) { $('ap').hidden = false; $('ap').onclick = () => { location.href = 'casa-celular://par' + location.hash; }; }
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden && P && llave) abre(); }); addEventListener('hashchange', () => location.reload());
 arranca();
