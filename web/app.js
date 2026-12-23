@@ -711,7 +711,7 @@ async function spDespierta() {                    // un favorito de Spotify guar
 async function spSuena(d, body) {
   d.c.eq = d.e.id; save(); const o = { method: 'PUT', body: JSON.stringify(body) }, u = '/me/player/play?device_id=' + d.e.id;
   try { await spApi(u, o, 0, d.c); } catch (x) { if (x.st !== 404 && x.st !== 502) throw x; await spApi('/me/player', { method: 'PUT', body: JSON.stringify({ device_ids: [d.e.id], play: false }) }, 0, d.c); await pausa(1200); await spApi(u, o, 0, d.c); }
-  $('toast').hidden = true; setTimeout(poll, 1200); setTimeout(poll, 3000); ir('cuadro');
+  if (d.c === spC()) $('toast').hidden = true; else toast(`Suena con la cuenta de ${d.c.n}.`); setTimeout(poll, 1200); setTimeout(poll, 3000); ir('cuadro');
   for (let i = 0; i < 3; i++) { await pausa(900); try { if (+JSON.parse(await wi('getPlayerStatus')).mute !== 1) break; await wi('setPlayerCmd:mute:0'); } catch (x) { } }     // si eligieron algo, que se oiga
 }
 let spYa = false;
@@ -719,9 +719,10 @@ async function spPone(body) {
   if (spYa) return; spYa = true; tick(1); toast('Poniendo…'); try {
     let d = await spDonde(); if (!d) { if (M.st !== 'play') { toast('Despertando el WiiM…'); d = await spDespierta(); } }
     if (!d) { hoja(`<h2>Spotify no ve el WiiM</h2><p style="font-size:21px">En el celular, con la cuenta de ${esc(spC().n)}, abran Spotify, toquen el ícono de dispositivos y elijan el WiiM. Después vuelvan a intentar aquí.</p>${favSp() ? '' : '<p style="color:var(--gr)">Para que Casa pueda despertarlo sola: guarden una playlist de Spotify como Preset en la app WiiM Home.</p>'}<button id="no" class="go">Listo</button>`); $('toast').hidden = true; $('no').onclick = cerrar; return; }
-    if (d.c === spC()) return await spSuena(d, body);
-    $('toast').hidden = true; hoja(`<h2>El WiiM está con la cuenta de ${esc(d.c.n)}</h2><p style="font-size:21px">El WiiM usa una sola cuenta a la vez, la última que lo eligió.</p><button id="sp-ot" class="go">Poner esto con la cuenta de ${esc(d.c.n)}</button><p style="color:var(--gr)">Para pasarlo a ${esc(spC().n)}: en ese celular abran Spotify, toquen el ícono de dispositivos y elijan el WiiM.</p><button id="no" class="x">Cancelar</button>`);
-    $('no').onclick = cerrar; $('sp-ot').onclick = async () => { tick(1); cerrar(); toast('Poniendo…'); try { await spSuena(d, body); } catch (x) { toast(x.st === 404 || x.st === 403 ? 'Esa cuenta no puede abrir esto. Puede ser una playlist privada.' : x.message); } };
+    try { await spSuena(d, body); } catch (x) {       // va con la cuenta que tenga el WiiM; solo se detiene si esa no puede abrirlo
+      if (d.c === spC() || (x.st !== 403 && x.st !== 404)) throw x;
+      $('toast').hidden = true; hoja(`<h2>No se pudo abrir con la cuenta de ${esc(d.c.n)}</h2><p style="font-size:21px">El WiiM está con esa cuenta, y esto puede ser una playlist privada de ${esc(spC().n)}.</p><p style="color:var(--gr)">Para pasar el WiiM a ${esc(spC().n)}: en ese celular abran Spotify, toquen el ícono de dispositivos y elijan el WiiM.</p><button id="no" class="go">Listo</button>`); $('no').onclick = cerrar;
+    }
   } catch (x) { toast(x.message); } finally { spYa = false; }
 }
 const spFoto = x => { const i = (x.images || (x.album && x.album.images) || []); return (i[1] || i[0] || {}).url || ''; };
