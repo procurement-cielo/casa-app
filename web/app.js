@@ -18,7 +18,7 @@ const STY = [['classic', 'Classic'], ['rich', 'Rich'], ['ice', 'Over Ice']];
 const ML = 29.5735;
 
 const base = {
-  size: 4, style: 'classic', bag: 'b1', pend: null, log: [], ip: '', sound: true, autoId: true, ritmo: true, idle: 3,
+  size: 4, style: 'classic', bag: 'b1', pend: null, log: [], ip: '', sound: true, autoId: true, ritmo: true, vib: 2, idle: 3,
   rates: { 24: 34.6 / 22 },                 // medido el 23 dic 2026: 22 s = 34,6 g
   bags: [
     { id: 'b1', name: 'La Cumbre Tarrazú', info: 'Red honey, Finca La Esmeralda', roast: 'medio', ground: false, ratio: 15.4, grind: 24 },
@@ -33,8 +33,14 @@ const bag = () => S.bags.find(b => b.id === S.bag) || S.bags[0];
 
 /* ---------- Tacto y sonido ---------- */
 let ac = null;
+// Duración de cada pulso en ms: [marca del dial, botón o tope]. La potencia ya va al máximo; más largo se siente más fuerte.
+const VIB = [['suave', 18, 32], ['media', 32, 60], ['fuerte', 50, 100], ['máxima', 75, 150]]; let vibHasta = 0;
+const vibra = strong => {
+  const v = VIB[S.vib] || VIB[2], ms = strong ? v[2] : v[1], t = performance.now(); if (!strong && t < vibHasta) return;   // al girar rápido, pulsos separados y no un zumbido
+  vibHasta = t + ms + 22; if (N) N.haptic(ms); else if (navigator.vibrate) try { navigator.vibrate(ms); } catch (e) { }
+};
 const tick = strong => {
-  if (N) N.haptic(strong ? 28 : 12); else if (navigator.vibrate) try { navigator.vibrate(strong ? 25 : 10); } catch (e) { }
+  vibra(strong);
   if (!S.sound) return;
   try {
     ac = ac || new (window.AudioContext || window.webkitAudioContext)(); if (ac.state === 'suspended') ac.resume();
@@ -401,12 +407,13 @@ function ajustes() {
   const chk = (id, t, v) => `<button id="${id}" aria-pressed="${v}" class="x">${t}: ${v ? 'sí' : 'no'}</button>`;
   hoja(`<h2>Ajustes</h2>${N ? `<label>Dirección del WiiM<input id="s-ip" inputmode="decimal" placeholder="192.168.0.20" value="${esc(S.ip)}"></label><div class="row"><button id="s-b" class="x">Buscar WiiM</button><button id="k1" class="x">Clave de Claude: ${N.hasKey('claude') ? 'puesta' : 'falta'}</button><button id="k2" class="x">Clave de AudD: ${N.hasKey('audd') ? 'puesta' : 'falta'}</button></div>` : '<p>La conexión al WiiM, las claves y el Wi-Fi se ponen en la app de la tablet.</p>'}
   ${N ? `<div class="row"><label class="x">Otra red para el QR<input id="s-w" placeholder="${window.WIFI ? 'Usando el QR que ya tiene la app' : ''}" autocomplete="off" value="${esc(S.wifi ? S.wifi.n : '')}"></label><label class="x">Contraseña de la red<input id="s-p" type="password" autocomplete="off" value="${esc(S.wifi ? S.wifi.p : '')}"></label></div>` : ''}
-  <div class="row">${chk('s-s', 'Clic al girar', S.sound)}${N ? chk('s-a', 'Reconocer vinilos solo', S.autoId) : ''}${N && N.oye ? chk('s-r', 'Líneas al ritmo', S.ritmo) : ''}<button id="s-i" class="x">Volver al cuadro: ${S.idle} min</button></div>
+  <div class="row">${chk('s-s', 'Clic al girar', S.sound)}${!N || N.hasVib() ? `<button id="s-vb" class="x">Vibración: ${(VIB[S.vib] || VIB[2])[0]}</button>` : ''}${N ? chk('s-a', 'Reconocer vinilos solo', S.autoId) : ''}${N && N.oye ? chk('s-r', 'Líneas al ritmo', S.ritmo) : ''}<button id="s-i" class="x">Volver al cuadro: ${S.idle} min</button></div>
   ${N ? `<p>${N.hasVib() ? 'Esta tablet tiene motor de vibración.' : 'Esta tablet no tiene motor de vibración: el clic lo reemplaza.'}</p>` : ''}${N && N.version ? `<button id="s-v">Versión ${N.version()}. Buscar actualización</button>` : ''}<button id="no" class="go">Listo</button>`);
   if ($('s-v')) $('s-v').onclick = async () => { leer(); toast('Buscando…'); try { toast(await call('actualizar')); } catch (e) { toast(e.message); } };
   const leer = () => { if ($('s-ip')) { const x = $('s-ip').value.trim().replace(',', '.'); if (x !== S.ip) { S.ip = x; fail = 0; poll.p = 0; poll(); } S.wifi = { n: $('s-w').value.trim(), p: $('s-p').value }; rWifi(); } save(); };
   if (N) { $('s-b').onclick = () => { leer(); buscar(); }; $('k1').onclick = () => { leer(); N.setKey('claude'); }; $('k2').onclick = () => { leer(); N.setKey('audd'); }; $('s-a').onclick = () => { S.autoId = !S.autoId; leer(); ajustes(); }; }
   if ($('s-r')) $('s-r').onclick = () => { S.ritmo = !S.ritmo; oido.falla = false; tick(1); leer(); atiende(); ajustes(); };
+  if ($('s-vb')) $('s-vb').onclick = () => { S.vib = ((S.vib == null ? 2 : S.vib) + 1) % VIB.length; tick(1); leer(); ajustes(); };
   $('s-s').onclick = () => { S.sound = !S.sound; tick(1); leer(); ajustes(); }; $('s-i').onclick = () => { S.idle = { 1: 3, 3: 5, 5: 10, 10: 1 }[S.idle] || 3; tick(); leer(); ajustes(); };
   $('no').onclick = () => { leer(); cerrar(); };
 }
