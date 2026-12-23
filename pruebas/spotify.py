@@ -28,7 +28,7 @@ try:
     ev("DEV=true;st.status='play'"); w(5300)
     # letras
     g.click('#n-musica'); g.click('#m-le'); w(1200); ok('letra correcta por duración',g.locator('#le-l p').count()==4 and 'uno' in g.inner_text('#le-l .ya')); A=time.time(); ev("st.curpos='63600'"); w(3800); ok('avanza sola',g.inner_text('#le-l .ya').startswith('Segunda <i>línea</i>')); ok('pinta palabra por palabra',1<=g.locator('#le-l .ya .on').count()<=3); g.screenshot(path='/tmp/le1.png'); c=ev("(()=>{const a=document.querySelector('#le-l .ya').getBoundingClientRect(),b=document.getElementById('lev').getBoundingClientRect();return (a.top+a.height/2-b.top)/b.height})()"); ok('línea centrada %.2f'%c,.36<c<.48)
-    g.click('#le-p'); ok('ajuste guardado',ev("JSON.parse(localStorage.casa1).leA")==.25); g.click('#le-s'); g.click('#p-le'); ok('desde el cuadro',g.locator('#letra').is_visible()); ok('sin errores '+str(E),not E)
+    g.click('#le-p'); ok('ajuste guardado',ev("JSON.parse(localStorage.casa1).leA")==.25); g.click('#le-s'); g.click('#p-le'); w(900); ok('desde el cuadro',g.locator('#letra').is_visible()); ok('sin errores '+str(E),not E)
     # dos cuentas: el WiiM lo tiene la otra
     C="""localStorage.setItem('casa1',JSON.stringify({ip:'192.168.0.7',sp:{id:'',i:1,cu:[{a:'UNO',r:'r1',e:EXP,n:'Uno',u:'u1'},{a:'DOS',r:'r2',e:Date.now()+9e6,n:'Dos',u:'u2'}]}}));const F=window.fetch;window.fetch=async(u,o={})=>String(u).includes('/devices')&&o.headers.Authorization=='Bearer DOS'?(REQ.push(['GET','devDOS','','']),{ok:true,status:200,json:async()=>({devices:[]})}):F(u,o);"""
     for exp in ('Date.now()+9e6','0'):

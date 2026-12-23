@@ -44,7 +44,7 @@ nav [aria-pressed=true] svg{border-color:var(--co);color:var(--co)}
 <button id="n-casa"><svg viewBox="0 0 24 24"><path d="M4 11l8-7 8 7v9h-5.5v-6h-5v6H4z"/></svg>Casa</button>
 <button id="n-set"><svg viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>Ajustes</button>
 </nav>
-<main style="height:100%;position:relative;overflow:hidden">
+<main style="height:100%;position:relative;overflow:hidden;background:var(--bg);view-transition-name:pantalla">
 
 <style>
 #cuadro{overflow:hidden;grid-template-columns:minmax(0,1fr) min(84vh,56vw) minmax(0,1fr);align-items:center;padding:0 3vw 0 0;gap:2.4vw;transition:transform 5s,opacity 3s}
@@ -59,6 +59,15 @@ nav [aria-pressed=true] svg{border-color:var(--co);color:var(--co)}
 #fu{font-size:16px;color:var(--mu,var(--sp))}#mus{display:none}.suena #mus{display:block}
 .cir{display:flex;gap:14px;flex-wrap:wrap}.cir button{width:60px;height:60px;padding:0;display:grid;place-items:center}.cir svg{width:26px;height:26px;fill:currentColor}.cir .solo{display:none}.suena .cir .solo{display:grid}.reposo #reloj{display:none}.reposo #fecha{color:var(--tx);font-size:26px}#casa{color:var(--gr);margin-top:6px}body:not(.reposo) #casa{display:none}
 .reposo #iz,.reposo #de{opacity:.9;transition:opacity 1.2s}.quieto.reposo #iz #reloj,.quieto .cir{opacity:.28}
+#tapa{position:absolute;inset:0;border-radius:50%}.giro #cen .cov{display:block}#tapa.entra{-webkit-mask-image:conic-gradient(#000 var(--b),transparent 0);mask-image:conic-gradient(#000 var(--b),transparent 0)}#tapa.sale{-webkit-mask-image:conic-gradient(transparent var(--b),#000 0);mask-image:conic-gradient(transparent var(--b),#000 0)}
+.yendo #mus{display:block;position:absolute;animation:seva .3s cubic-bezier(.5,0,.8,.4) forwards}@keyframes seva{to{opacity:0;transform:translateX(26px)}}
+::view-transition{pointer-events:none}::view-transition-group(*){animation-duration:var(--it,.68s);animation-timing-function:cubic-bezier(.3,.75,.2,1)}
+::view-transition-old(root){display:none}::view-transition-new(root){animation:none}
+::view-transition-old(pantalla),::view-transition-new(pantalla){mix-blend-mode:normal;animation-duration:var(--it,.68s);animation-timing-function:cubic-bezier(.3,.75,.2,1)}::view-transition-old(pantalla){animation-name:atras}::view-transition-new(pantalla){animation-name:iris}
+@keyframes atras{to{opacity:.0;transform:scale(.965)}}@keyframes iris{from{clip-path:circle(0 at var(--ix) var(--iy))}to{clip-path:circle(125vmax at var(--ix) var(--iy))}}
+::view-transition-old(esfera),::view-transition-new(esfera),::view-transition-old(cara),::view-transition-new(cara){animation-duration:var(--it,.68s)}::view-transition-old(esfera):only-child{animation-name:encoge}::view-transition-new(esfera):only-child{animation-name:crece}
+@keyframes encoge{to{opacity:0;transform:scale(.55) rotate(-20deg)}}@keyframes crece{from{opacity:0;transform:scale(.55) rotate(-20deg)}}
+#ov.on,#alarma.on,#visitas.on{animation:vela .3s}@keyframes vela{from{opacity:0}}#ov.on #hoja{animation:sube .42s cubic-bezier(.22,.8,.24,1)}@keyframes sube{from{transform:translateY(26px) scale(.98)}}
 #cuadro.noche{opacity:.42}
 #wifi{position:absolute;right:2.2vw;bottom:2.6vh;width:88px;height:88px;padding:0;border:0;border-radius:6px;overflow:hidden;opacity:.75}#wifi svg,#qrg svg{display:block;width:100%;height:100%}#qrg{width:min(100%,56vh);margin:auto;border-radius:12px;overflow:hidden}
 #clima{margin-top:12px;font-size:17px;line-height:1.35}#clima span{display:block}#clima b{font-weight:300;font-size:38px;display:block;color:var(--co)}
@@ -73,7 +82,7 @@ nav [aria-pressed=true] svg{border-color:var(--co);color:var(--co)}
 <section class="scr" id="cuadro" aria-label="Cuadro">
 <canvas id="lluvia" aria-hidden="true"></canvas><div id="iz"><div><div id="reloj" class="num"></div><div id="fecha"></div><p id="casa"></p><p id="clima" hidden></p></div>
 <div id="cafi"><p>Chorreando</p><b id="bq"></b><p id="bt"></p><button id="b-fin">Ya está listo</button></div><div id="tc"></div></div>
-<div id="aro"><canvas id="cv" aria-hidden="true"></canvas><div id="cen"><div class="br"><div id="pct" class="num"></div><div id="pcs"></div></div><div class="cov" id="cov1"></div></div></div>
+<div id="aro"><canvas id="cv" aria-hidden="true"></canvas><div id="cen"><div class="br"><div id="pct" class="num"></div><div id="pcs"></div></div><div id="tapa"><div class="cov" id="cov1"></div></div></div></div>
 <div id="de"><div id="mus"><p id="fu"></p><h1 id="ct1"></h1><p id="ca1"></p></div>
 <div class="cir"><button id="p-play" class="solo" aria-label="Reproducir o pausar"><svg viewBox="0 0 24 24"><path class="pp" d=""/></svg></button><button id="p-next" class="solo" aria-label="Siguiente"><svg viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM4 5v14l11-7z"/></svg></button><button id="p-le" class="solo" aria-label="Ver la letra"><svg viewBox="0 0 24 24" style="fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round"><path d="M5 7h14M5 12h9M5 17h12"/></svg></button><button id="p-cafe" aria-label="Hacer café"><svg viewBox="0 0 24 24" style="fill:none;stroke:var(--co);stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round"><path d="M4 9h13v5a6 6 0 0 1-6 6h-1a6 6 0 0 1-6-6zM17 10h2a2.5 2.5 0 0 1 0 5h-2M8 5V3M13 5V3"/></svg></button></div>
 <button id="p-rate" hidden style="justify-self:start">¿Cómo quedó el café?</button><button id="nota" hidden></button></div>

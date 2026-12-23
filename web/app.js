@@ -241,7 +241,8 @@ let artKey = '';
 function rMus() {
   const v = vinilo(), t = v ? (V ? V.title || V.album : 'Vinilo') : M.title || (M.on ? 'Nada sonando' : 'Sin conexión'), a = v ? (V ? [V.artist, V.title ? V.album : ''].filter(Boolean).join(', ') : listening ? 'Escuchando el disco…' : 'Tornamesa') : [M.artist, M.album].filter(Boolean).join(', '), art = v ? (V && V.art) || '' : M.art, play = M.st === 'play' || M.st === 'loading';
   $('ct1').textContent = $('ct2').textContent = t; $('ca1').textContent = $('ca2').textContent = a;
-  const k = art + play; if (k !== artKey) { artKey = k; ['cov1', 'cov2'].forEach(i => { const c = $(i); c.innerHTML = play ? LP.replace('class="G"', 'class="gira"') : LP; if (/^(https?:|data:image)/.test(art)) { const im = new Image(); im.alt = ''; im.onerror = () => im.remove(); im.src = art; c.appendChild(im); } }); }
+  const k = 'a' + art; if (k !== artKey) { artKey = k; ['cov1', 'cov2'].forEach(i => { const c = $(i); c.innerHTML = LP; if (/^(https?:|data:image)/.test(art)) { const im = new Image(); im.alt = ''; im.onerror = () => im.remove(); im.src = art; c.appendChild(im); } }); }
+  ['cov1', 'cov2'].forEach(i => { const g = $(i).querySelector('.G'); if (g) g.classList.toggle('gira', play); });
   document.querySelectorAll('.pp').forEach(x => x.setAttribute('d', play ? 'M6 5h4v14H6zM14 5h4v14h-4z' : 'M7 4v16l13-8z')); $('fu').textContent = v ? 'Vinilo' + (V && V.lista ? `, canción ${V.i + 1} de ${V.lista.length}` : '') : M.mode === 31 ? 'Spotify' : 'Música'; $('p-next').hidden = v; document.body.style.setProperty('--mu', v ? 'var(--vi)' : 'var(--sp)'); $('cov1').classList.toggle('gira', v && play); suena(play);
   const largo = v ? (V && V.at && V.len) || 0 : M.len, va = v ? vPos() : M.pos; $('pr').style.visibility = largo > 0 ? 'visible' : 'hidden'; $('pr').style.pointerEvents = v ? 'none' : ''; $('pr').querySelector('b').style.width = (largo ? clamp(va / largo * 100, 0, 100) : 0) + '%';
   if (!dVol.held && Date.now() - volHold > 2500) dVol.set(M.vol); $('mute').setAttribute('aria-pressed', M.mute); $('mute').textContent = M.mute ? 'Quitar silencio' : 'Silenciar';
@@ -711,6 +712,7 @@ async function spSuena(d, body) {
   d.c.eq = d.e.id; save(); const o = { method: 'PUT', body: JSON.stringify(body) }, u = '/me/player/play?device_id=' + d.e.id;
   try { await spApi(u, o, 0, d.c); } catch (x) { if (x.st !== 404 && x.st !== 502) throw x; await spApi('/me/player', { method: 'PUT', body: JSON.stringify({ device_ids: [d.e.id], play: false }) }, 0, d.c); await pausa(1200); await spApi(u, o, 0, d.c); }
   $('toast').hidden = true; setTimeout(poll, 1200); setTimeout(poll, 3000); ir('cuadro');
+  for (let i = 0; i < 3; i++) { await pausa(900); try { if (+JSON.parse(await wi('getPlayerStatus')).mute !== 1) break; await wi('setPlayerCmd:mute:0'); } catch (x) { } }     // si eligieron algo, que se oiga
 }
 let spYa = false;
 async function spPone(body) {
@@ -840,7 +842,20 @@ const aplicaSiPuede = () => { if (hayNueva && N && N.aplicar && !sonando && !$('
 
 /* ---------- Cuadro: un solo aro de líneas que cambia según lo que pasa ---------- */
 let tocando = false, brewN = 0;
-function suena(p) { tocando = p; const c = document.body.classList; c.toggle('suena', p); c.toggle('chorrea', !!B); c.toggle('reposo', !p && !B); }
+let viaje = null, modo = null, giro = null;                     // modo: qué dibuja la esfera; giro: el barrido que cambia una cosa por otra
+const mismo = (a, b) => a.p === b.p && a.v === b.v && !!a.b === !!b.b, GIRO = 1500;
+function suena(p) {
+  tocando = p; const nuevo = { p, v: vinilo(), b: B }, antes = modo, cambia = antes && !mismo(antes, nuevo); modo = nuevo;
+  const c = document.body.classList, pon = () => { c.toggle('suena', p); c.toggle('chorrea', !!B); c.toggle('reposo', !p && !B); };
+  if (!cambia || act !== 'cuadro' || viaje || document.hidden || matchMedia('(prefers-reduced-motion:reduce)').matches) { if (cambia) finGiro(); return pon(); }
+  const E = [...$('iz').children, $('reloj'), $('fecha'), $('casa'), $('clima'), ...document.querySelectorAll('#cuadro .cir button'), $('nota'), $('p-rate')], R = E.map(e => e.getBoundingClientRect()), mu = $('mus').getBoundingClientRect(), de = $('de').getBoundingClientRect();
+  finGiro(); giro = { t: performance.now(), de: antes }; if (antes.p !== p) { c.add('giro'); $('tapa').style.setProperty('--b', '0deg'); $('tapa').className = p ? 'entra' : 'sale'; }
+  if (antes.p && !p) { Object.assign($('mus').style, { top: mu.top - de.top + 'px', left: '0', width: mu.width + 'px' }); c.add('yendo'); }
+  pon(); const cur = 'cubic-bezier(.22,.8,.24,1)'; E.forEach((e, i) => { const z = e.getBoundingClientRect(), a = R[i]; if (!z.width || !e.animate) return; if (e.id && 'reloj fecha casa clima'.includes(e.id) && a.width) return;
+    if (!a.width) e.animate([{ opacity: 0, transform: 'translateY(16px)' }, {}], { duration: 700, delay: 250 + i % 5 * 70, easing: cur, fill: 'backwards' }); else if (Math.abs(a.left - z.left) + Math.abs(a.top - z.top) > 1) e.animate([{ transform: `translate(${a.left - z.left}px,${a.top - z.top}px)` }, {}], { duration: 800, easing: cur }); });
+  if (p && !antes.p) $('mus').animate([{ opacity: 0, transform: 'translateX(26px)' }, {}], { duration: 800, delay: 350, easing: cur, fill: 'backwards' });
+}
+function finGiro() { giro = null; const c = document.body.classList; c.remove('giro', 'yendo'); $('tapa').className = ''; $('mus').style.cssText = ''; }
 const mmss = s => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
 const durs = () => S.dur || (S.dur = {});
 function reloj() {
@@ -885,16 +900,15 @@ function escuchaRitmo(ms) {
 document.addEventListener('visibilitychange', atiende);
 
 const cv = $('cv'), cx = cv.getContext('2d'), quieto = matchMedia('(prefers-reduced-motion:reduce)').matches; let lastD = 0, punto = .775;
-function pinta(t) {
-  const w = cv.clientWidth; if (!w) return; const k = Math.min(2, devicePixelRatio || 1), W = Math.round(w * k); if (cv.width !== W) cv.width = cv.height = W;
+function dibuja(t, G, k, W) {
   const R = W / 2, P = (r, a) => [R + R * r * Math.sin(a), R - R * r * Math.cos(a)], TAU = Math.PI * 2; if (quieto) t = 9;
-  cx.clearRect(0, 0, W, W); cx.lineCap = 'round';
+  cx.lineCap = 'round';
   const ln = (a, r1, r2, col, al, lw) => { if (r1 >= .45) r2 = Math.max(r1, r2 + rayo[idxR(a)]); const p = P(r1, a), q = P(r2, a); cx.globalAlpha = al; cx.strokeStyle = col; cx.lineWidth = lw * k; cx.beginPath(); cx.moveTo(p[0], p[1]); cx.lineTo(q[0], q[1]); cx.stroke(); };
   const arc = (r, a0, a1, col, al, lw) => { cx.globalAlpha = al; cx.strokeStyle = col; cx.lineWidth = lw * k; cx.beginPath(); cx.arc(R, R, R * r, a0 - TAU / 4, a1 - TAU / 4); cx.stroke(); };
   const dot = (r, a, s, col, al = 1) => { const p = P(r, a); cx.globalAlpha = al; cx.fillStyle = col; cx.beginPath(); cx.arc(p[0], p[1], s * k, 0, TAU); cx.fill(); };
-  const TX = '#f3ead7', AU = '#d4ac62', CO = '#cf7f45', SP = AU, VI = AU, v = vinilo();
-  const oye = tocando && escuchaRitmo(t * 1000), O = oido;
-  if (tocando && v) {
+  const TX = '#f3ead7', AU = '#d4ac62', CO = '#cf7f45', SP = AU, VI = AU, v = G.v;
+  const oye = G.p && escuchaRitmo(t * 1000), O = oido;
+  if (G.p && v) {
     // Surcos: lo ya tocado del lado queda en dorado; lo que falta, tenue
     const av = avance(), RS = f => .775 - .255 * f, meta = lado.fin ? .515 : RS(av.f); punto += (meta - punto) * .05;
     for (let i = 0; i < 17; i++) {
@@ -907,16 +921,16 @@ function pinta(t) {
     // El punto: una vuelta por canción, y hacia el centro según avanza el lado
     const va = V && V.at && V.len ? TAU * clamp(vPos() / V.len, 0, 1) : (Date.now() - lado.t0) / 240000 * TAU, q = P(punto, va), h = 1 + (oye ? O.golpe * .8 : .15 * Math.sin(t * 2)), gl = cx.createRadialGradient(q[0], q[1], 0, q[0], q[1], 22 * k * h);
     gl.addColorStop(0, 'rgba(236,208,142,.75)'); gl.addColorStop(1, 'rgba(236,208,142,0)'); cx.globalAlpha = lado.fin ? .3 : 1; cx.fillStyle = gl; cx.beginPath(); cx.arc(q[0], q[1], 22 * k * h, 0, TAU); cx.fill(); for (let i = 1; i < 26; i++) dot(punto, va - i * .012, 2.6 * (1 - i / 26), '#ecd08e', .5 * (1 - i / 26)); dot(punto, va, 5.5, '#fff3d6', lado.fin ? .4 : 1);
-  } else if (tocando && oye) {
+  } else if (G.p && oye) {
     // Espectro en espejo: graves arriba, agudos abajo; los bajos empujan todo el aro
     const e = O.golpe * .03;
     for (let i = 0; i < 180; i++) { const a = i / 180 * TAU, j = Math.min(89, i < 90 ? i : 179 - i), x = O.v[j], o1 = Math.max(0, Math.sin(a * 2 + t * .4)), o2 = Math.max(0, Math.sin(a * 3 - t * .3 + 2)); ln(a, .5, .54 + e + o2 * O.medio * .3, TX, .28, 1.2); ln(a, .5, .53 + e + o1 * O.bajo * .26, AU, .36, 1.2); ln(a, .5, .52 + e + x * .34, AU, .55 + .45 * x, 1.4); }
     if (M.len) arc(.475, 0, TAU * clamp(M.pos / M.len, 0, 1), SP, 1, 3);
-  } else if (tocando) {
+  } else if (G.p) {
     // Rayos en capas, como un sunburst que respira
     for (let L = 0; L < 3; L++) for (let i = 0; i < 180; i++) { const a = i / 180 * TAU, z = Math.max(0, Math.sin(a * (L + 1) + t * (.32 + L * .13) * (L % 2 ? -1 : 1) + L * 2)), b = .5 + .5 * Math.sin(t * 2.6 + i * .21 + L); ln(a, .5, .53 + z * (.15 + .08 * L) + b * .02, L === 1 ? TX : AU, L ? .38 : .85, 1.2); }
     if (M.len) arc(.475, 0, TAU * clamp(M.pos / M.len, 0, 1), SP, 1, 3);
-  } else if (B) {
+  } else if (G.b) {
     arc(.5, 0, TAU, TX, .16, 15); if (brewN >= 0) { cx.lineCap = 'butt'; arc(.5, 0, TAU * brewN, CO, 1, 15); cx.lineCap = 'round'; } else arc(.5, t * .8, t * .8 + 1.2, CO, 1, 15);
     for (let i = 0; i < 120; i++) { const a = i / 120 * TAU, on = brewN < 0 ? .5 + .5 * Math.cos(a - t * .8 - .6) > .8 : i / 120 <= brewN; ln(a, .6, .66 + (on ? .1 + .05 * Math.sin(t * 2 + i * .35) : 0) + (i % 10 ? 0 : .04), on ? CO : TX, on ? .95 : .3, 1.4); }
   } else {
@@ -927,7 +941,17 @@ function pinta(t) {
     arc(.44, 0, TAU, AU, .8, 1.4);
     ln(h / 12 * TAU, -.05, .24, TX, 1, 6); ln(m / 60 * TAU, -.07, .37, TX, 1, 3); dot(0, 0, 7, AU); dot(0, 0, 2.5, '#0b0a08'); dot(.4, d.getSeconds() / 60 * TAU, 3, CO);
   }
-  if (tocando && B) { arc(.94, 0, TAU, TX, .16, 7); if (brewN >= 0) arc(.94, 0, TAU * brewN, CO, 1, 7); else arc(.94, t * .8, t * .8 + 1, CO, 1, 7); const e = brewN >= 0 ? TAU * brewN : t * .8 + 1; dot(.94, e, 9, CO); }
+  if (G.p && G.b) { arc(.94, 0, TAU, TX, .16, 7); if (brewN >= 0) arc(.94, 0, TAU * brewN, CO, 1, 7); else arc(.94, t * .8, t * .8 + 1, CO, 1, 7); const e = brewN >= 0 ? TAU * brewN : t * .8 + 1; dot(.94, e, 9, CO); }
+  cx.globalAlpha = 1;
+}
+function pinta(t) {
+  const w = cv.clientWidth; if (!w) return; const k = Math.min(2, devicePixelRatio || 1), W = Math.round(w * k); if (cv.width !== W) cv.width = cv.height = W; cx.clearRect(0, 0, W, W);
+  const G = { p: tocando, v: vinilo(), b: B }, x = giro ? (performance.now() - giro.t) / GIRO : 1; if (x >= 1) { if (giro) finGiro(); return dibuja(t, G, k, W); }
+  // Barrido: una aguja da la vuelta desde las doce y va cambiando una esfera por la otra
+  const f = x < .5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2, a = f * Math.PI * 2, R = W / 2, a0 = -Math.PI / 2, gajo = (d, h, g) => { if (h - d < .001) return; cx.save(); cx.beginPath(); cx.moveTo(R, R); cx.arc(R, R, W, a0 + d, a0 + h); cx.closePath(); cx.clip(); dibuja(t, g, k, W); cx.restore(); };
+  gajo(0, a, G); gajo(a, Math.PI * 2, giro.de); $('tapa').style.setProperty('--b', a * 180 / Math.PI + 'deg');
+  const br = Math.sin(Math.PI * Math.min(1, x)) ** .5, r0 = document.body.classList.contains('giro') ? .02 : .46; cx.lineCap = 'round';
+  for (let i = 0; i < 22; i++) { const z = a0 + a - i * .013; if (a - i * .013 < 0) break; cx.globalAlpha = br * (i ? .2 * (1 - i / 22) : 1); cx.strokeStyle = i ? '#d4ac62' : '#ffedc0'; cx.lineWidth = (i ? 3 : 2.4) * k; cx.beginPath(); cx.moveTo(R + R * r0 * Math.cos(z), R + R * r0 * Math.sin(z)); cx.lineTo(R + R * .9 * Math.cos(z), R + R * .9 * Math.sin(z)); cx.stroke(); }
   cx.globalAlpha = 1;
 }
 /* ---------- Lluvia sobre el reloj: salpica en las puntas, hace vibrar los rayos y resbala por el aro ---------- */
@@ -957,7 +981,7 @@ function llueve(ms) {
   });
   for (let i = 0; i < 180; i++) { rayoV[i] += (-260 * rayo[i] - 9 * rayoV[i]) * dt; rayo[i] = clamp(rayo[i] + rayoV[i] * dt, -.07, .07); } lx.globalAlpha = 1; return true;
 }
-function anima(ms) { requestAnimationFrame(anima); if (act !== 'cuadro') return; if (ms - lluT > 30 && (cuantaLluvia() || gotas.length || hilos.length)) { if (llueve(ms)) { lastD = ms; return pinta(ms / 1000); } } const gap = tocando || B ? (quieto ? 1000 : oido.on ? 30 : 45) : quieto ? 1000 : 100; if (ms - lastD < gap) return; lastD = ms; pinta(ms / 1000); }
+function anima(ms) { requestAnimationFrame(anima); if (act !== 'cuadro') return; if (ms - lluT > (giro ? 14 : 30) && (cuantaLluvia() || gotas.length || hilos.length)) { if (llueve(ms)) { lastD = ms; return pinta(ms / 1000); } } const gap = giro ? 14 : tocando || B ? (quieto ? 1000 : oido.on ? 30 : 45) : quieto ? 1000 : 100; if (ms - lastD < gap) return; lastD = ms; pinta(ms / 1000); }
 
 /* ---------- Escenarios (solo en la demostración web) ---------- */
 let forzarNoche = false;
@@ -974,7 +998,18 @@ function escena(i) {
 /* ---------- Navegación, reposo ---------- */
 let act = 'cuadro', ult = Date.now();
 const brillo = () => { if (!N) return; const h = new Date().getHours(), n = h >= 22 || h < 5; N.bright(act === 'cuadro' && !S.vis && !sonando && Date.now() - ult > 60000 ? (n ? .03 : .35) : -1); };
-function ir(s) { act = s; ['cuadro', 'cafe', 'musica', 'vinos', 'cocina', 'casa', 'spot', 'letra'].forEach(x => { $(x === 'casa' ? 'casap' : x).classList.toggle('on', x === s); if ($('n-' + x)) $('n-' + x).setAttribute('aria-pressed', x === s || x === 'musica' && (s === 'spot' || s === 'letra')); }); if (s === 'musica') { poll(); if (!demo && M.on) traePresets(); } atiende(); if (s === 'vinos') rVinos(); if (s === 'cocina') rTem(); if (s === 'casa') rNotas(); if (s === 'spot') rSpot(); if (s === 'letra') { leI = -2; traeLetra(); rLetra(); } brillo(); }
+/* Cambiar de pantalla: la esfera es siempre la misma pieza y cambia de oficio (reloj, café, volumen, temporizador). Lo demás se abre como un iris desde donde tocaron */
+const ESF = { cuadro: 'aro', cafe: 'd-size', musica: 'd-vol', cocina: 'd-min' }, CAR = { cuadro: 'cov1', musica: 'cov2' }; let toque = { x: 0, y: 0, t: 0 };
+addEventListener('pointerdown', e => { toque = { x: e.clientX, y: e.clientY, t: Date.now() }; }, true);
+function piezas(s, con) { document.querySelectorAll('[data-vt]').forEach(e => { e.style.viewTransitionName = ''; delete e.dataset.vt; }); if (!s) return; const p = (id, n) => { if (id) { $(id).style.viewTransitionName = n; $(id).dataset.vt = 1; } }; p(ESF[s], 'esfera'); if (con) p(CAR[s], 'cara'); }
+function ir(s) {
+  const de = act; act = s; if (de === s || document.hidden || matchMedia('(prefers-reduced-motion:reduce)').matches) return muestra(s);
+  if (!document.startViewTransition) { muestra(s); const e = $(s === 'casa' ? 'casap' : s); if (e.animate) e.animate([{ opacity: 0, transform: 'scale(.975)' }, {}], { duration: 420, easing: 'cubic-bezier(.22,.8,.24,1)' }); return; }
+  finGiro(); const h = document.documentElement, b = document.querySelector('main').getBoundingClientRect(), mio = Date.now() - toque.t < 900, centro = s === 'cuadro' || !mio, con = tocando && CAR[de] && CAR[s];
+  h.style.setProperty('--ix', (centro ? b.width / 2 : toque.x - b.left) + 'px'); h.style.setProperty('--iy', (centro ? b.height / 2 : toque.y - b.top) + 'px'); h.style.setProperty('--it', mio ? '.68s' : '1.5s'); piezas(de, con);
+  const v = viaje = document.startViewTransition(() => { muestra(s); piezas(s, con); }), fin = () => { if (viaje === v) { viaje = null; piezas(); } }; v.ready.catch(() => { }); v.finished.then(fin, fin);
+}
+function muestra(s) { ['cuadro', 'cafe', 'musica', 'vinos', 'cocina', 'casa', 'spot', 'letra'].forEach(x => { $(x === 'casa' ? 'casap' : x).classList.toggle('on', x === s); if ($('n-' + x)) $('n-' + x).setAttribute('aria-pressed', x === s || x === 'musica' && (s === 'spot' || s === 'letra')); }); if (s === 'musica') { poll(); if (!demo && M.on) traePresets(); } atiende(); if (s === 'vinos') rVinos(); if (s === 'cocina') rTem(); if (s === 'casa') rNotas(); if (s === 'spot') rSpot(); if (s === 'letra') { leI = -2; traeLetra(); rLetra(); } brillo(); }
 ['cuadro', 'cafe', 'musica', 'vinos', 'cocina', 'casa'].forEach(x => $('n-' + x).onclick = () => { tick(1); ir(x); }); $('n-set').onclick = () => { tick(1); ajustes(); };
 $('p-cafe').onclick = () => { tick(1); ir('cafe'); }; $('mus').onclick = $('cen').onclick = () => { if (M.st === 'play') ir('musica'); else if (B) ir('cafe'); };
 ['pointerdown', 'keydown'].forEach(t => addEventListener(t, () => { ult = Date.now(); document.body.classList.remove('quieto'); brillo(); }, true));
