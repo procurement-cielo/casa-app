@@ -263,10 +263,33 @@ $('mb').addEventListener('click', async e => {
   if (b.dataset.p) { try { await wi('MCUKeyShortClick:' + b.dataset.p); setTimeout(poll, 1200); } catch (x) { toast('El WiiM no respondió.'); } }
   if (b.dataset.m) {
     if (demo) { M.mode = b.dataset.m === 'wifi' ? 31 : 40; if (vinilo()) V = null; return rMus(); }
-    try { if (b.dataset.m === 'line-in' && !vinilo() && M.st === 'play') await wi('setPlayerCmd:pause'); await wi('setPlayerCmd:switchmode:' + b.dataset.m); setTimeout(poll, 900); toast(b.dataset.m === 'wifi' ? 'Listo. En Spotify elegí el WiiM.' : 'Listo. Bajá la aguja.'); } catch (x) { toast('El WiiM no respondió.'); }
+    if (b.dataset.m === 'wifi') return aSpotify(); if (vinilo()) return toast('Ya está en vinilo. Bajen la aguja.');
+    try { if (M.st === 'play') await wi('setPlayerCmd:pause'); await wi('setPlayerCmd:switchmode:line-in'); setTimeout(poll, 900); toast('Listo. Bajen la aguja.'); } catch (x) { toast('El WiiM no respondió.'); }
   }
 });
-const toggle = () => { tick(1); if (demo) { M.st = M.st === 'play' ? 'pause' : 'play'; return rMus(); } if (!M.on) return ir('musica'); cmd('onepause'); };
+/* Volver a Spotify. Cambiar de entrada corta la sesión de Spotify, así que solo se hace si de verdad se viene de otra entrada */
+const enRed = () => M.mode < 40 || M.mode === 99, pausa = ms => new Promise(r => setTimeout(r, ms)); let reanudando = false;
+async function aSpotify() {
+  if (enRed() && M.st === 'play') return toast('Ya está sonando por Wi-Fi.');
+  try { if (!enRed()) { await wi('setPlayerCmd:switchmode:wifi'); await pausa(1500); } } catch (e) { return toast('El WiiM no respondió.'); } reanuda();
+}
+async function reanuda() {                     // pausa normal, y si la sesión ya se cortó, lo mismo que el botón Play del WiiM
+  if (reanudando) return; reanudando = true;
+  try {
+    for (const c of ['onepause', 'resume', 'play']) {
+      await wi('setPlayerCmd:' + c); for (let i = 0; i < 5; i++) { await pausa(i ? 700 : 500); if (JSON.parse(await wi('getPlayerStatus')).status === 'play') { poll(); return; } }
+      if (c === 'onepause') toast('Retomando Spotify…');
+    }
+    sinSpotify();
+  } catch (e) { toast('El WiiM no respondió.'); } finally { reanudando = false; }
+}
+async function traePresets() { try { presets = (JSON.parse(await wi('getPresetInfo')).preset_list || []).slice(0, 12); rBar(); rMus(); } catch (e) { } }
+async function sinSpotify() {
+  await traePresets(); if ($('ov').classList.contains('on')) return;
+  hoja(`<h2>Spotify se desconectó</h2>${presets.length ? `<p>Elijan qué poner:</p><div class="row">${presets.map(p => `<button class="x" data-p="${+p.number}">${esc(p.name || 'Favorito ' + p.number)}</button>`).join('')}</div><p style="color:var(--gr)">O desde el celular: abran Spotify, toquen el ícono de dispositivos y elijan el WiiM.</p>` : `<p style="font-size:21px">En el celular, abran Spotify, toquen el ícono de dispositivos y elijan el WiiM.</p><p style="color:var(--gr)">Si guardan sus playlists como Preset en WiiM Home, van a aparecer aquí y podrán ponerlas sin el celular.</p>`}<button id="no" class="go">Listo</button>`);
+  $('no').onclick = cerrar; $('hoja').querySelectorAll('[data-p]').forEach(b => b.onclick = async () => { tick(1); cerrar(); try { await wi('MCUKeyShortClick:' + b.dataset.p); setTimeout(poll, 1500); } catch (e) { toast('El WiiM no respondió.'); } });
+}
+const toggle = () => { tick(1); if (demo) { M.st = M.st === 'play' ? 'pause' : 'play'; return rMus(); } if (!M.on) return ir('musica'); if (M.st === 'play' || !enRed()) return cmd('onepause'); reanuda(); };
 $('play').onclick = toggle; $('p-play').onclick = toggle; $('p-next').onclick = () => { tick(); cmd('next'); };
 $('prev').onclick = () => { tick(); cmd('prev'); }; $('next').onclick = () => { tick(); cmd('next'); };
 $('mute').onclick = () => { tick(1); M.mute = !M.mute; rMus(); cmd('mute:' + (M.mute ? 1 : 0)); };
@@ -809,7 +832,7 @@ function escena(i) {
 /* ---------- Navegación, reposo ---------- */
 let act = 'cuadro', ult = Date.now();
 const brillo = () => { if (!N) return; const h = new Date().getHours(), n = h >= 22 || h < 5; N.bright(act === 'cuadro' && !S.vis && !sonando && Date.now() - ult > 60000 ? (n ? .03 : .35) : -1); };
-function ir(s) { act = s; ['cuadro', 'cafe', 'musica', 'vinos', 'cocina', 'casa'].forEach(x => { $(x === 'casa' ? 'casap' : x).classList.toggle('on', x === s); $('n-' + x).setAttribute('aria-pressed', x === s); }); if (s === 'musica') poll(); atiende(); if (s === 'vinos') rVinos(); if (s === 'cocina') rTem(); if (s === 'casa') rNotas(); brillo(); }
+function ir(s) { act = s; ['cuadro', 'cafe', 'musica', 'vinos', 'cocina', 'casa'].forEach(x => { $(x === 'casa' ? 'casap' : x).classList.toggle('on', x === s); $('n-' + x).setAttribute('aria-pressed', x === s); }); if (s === 'musica') { poll(); if (!demo && M.on) traePresets(); } atiende(); if (s === 'vinos') rVinos(); if (s === 'cocina') rTem(); if (s === 'casa') rNotas(); brillo(); }
 ['cuadro', 'cafe', 'musica', 'vinos', 'cocina', 'casa'].forEach(x => $('n-' + x).onclick = () => { tick(1); ir(x); }); $('n-set').onclick = () => { tick(1); ajustes(); };
 $('p-cafe').onclick = () => { tick(1); ir('cafe'); }; $('mus').onclick = $('cen').onclick = () => { if (M.st === 'play') ir('musica'); else if (B) ir('cafe'); };
 ['pointerdown', 'keydown'].forEach(t => addEventListener(t, () => { ult = Date.now(); document.body.classList.remove('quieto'); brillo(); }, true));
