@@ -51,6 +51,7 @@ async function mandaCopia(d) {
   $('c-op').hidden = true; dice('Mandando la copia a la tablet…'); try { const x = await cifra(d), p = []; for (let i = 0; i < x.length; i += 2400000) p.push(x.slice(i, i + 2400000)); await nube('rest', 'PUT', { n: p.length, p }); await manda({ q: 'restaura' }); dice('Listo. Confirmen en la tablet.'); }
   catch (e) { dice('No se pudo mandar. Prueben de nuevo.'); }
 }
+$('gm').onclick = async () => { const g = $('gk').value.trim(); if (!/^[\w.-]{30,120}$/.test(g)) return est('Esa clave no parece completa.'); try { await manda({ q: 'clave', g }); $('gk').value = ''; est('Clave enviada a la tablet.'); } catch (e) { est(e.message); } scrollTo(0, 0); };
 $('c-h').onclick = pideCopia; $('c-r').onclick = () => $('c-op').hidden = !$('c-op').hidden; $('c-u').onclick = () => copia ? mandaCopia(copia) : dice('Este celular todavía no tiene una copia.'); $('c-a').onclick = () => $('c-f').click();
 $('c-f').onchange = async () => { const f = $('c-f').files[0]; $('c-f').value = ''; if (!f) return; try { const d = JSON.parse(await f.text()); if (d.casa !== 1) throw 0; mandaCopia(d); } catch (e) { dice('Ese archivo no es una copia de Casa.'); } };
 $('c-g').onclick = () => { const a = document.createElement('a'), u = URL.createObjectURL(new Blob([JSON.stringify(copia)], { type: 'application/json' })); a.href = u; a.download = `Casa copia ${new Date(copia.t).toLocaleDateString('sv')}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(u), 20000); };
