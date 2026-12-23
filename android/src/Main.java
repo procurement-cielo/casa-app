@@ -19,7 +19,7 @@ import org.json.*;
 
 public class Main extends Activity {
     static final String ORIGEN = "https://casa.local/";
-    static final int NATIVA = 2;   // subir solo cuando cambia el código Java
+    static final int NATIVA = 3;   // subir solo cuando cambia el código Java
     static final String ACTUALIZA = "https://raw.githubusercontent.com/procurement-cielo/casa-app/main/web/";
     final Handler reloj = new Handler(Looper.getMainLooper()); volatile Ota ota;
     WebView w; Vibrator vib; SharedPreferences prefs;
@@ -53,10 +53,10 @@ public class Main extends Activity {
         w.setWebChromeClient(new WebChromeClient() {
             @Override public void onPermissionRequest(final PermissionRequest r) {
                 runOnUiThread(new Runnable() { public void run() {
-                    boolean cam = false; for (String x : r.getResources()) cam |= x.equals(PermissionRequest.RESOURCE_VIDEO_CAPTURE);
-                    if (!cam || !ORIGEN.startsWith(r.getOrigin().toString().replaceAll("/$", ""))) { r.deny(); return; }
-                    if (tiene(Manifest.permission.CAMERA)) r.grant(new String[] { PermissionRequest.RESOURCE_VIDEO_CAPTURE });
-                    else { espera = r; requestPermissions(new String[] { Manifest.permission.CAMERA }, 1); }
+                    boolean cam = false, mic = false; for (String x : r.getResources()) { cam |= x.equals(PermissionRequest.RESOURCE_VIDEO_CAPTURE); mic |= x.equals(PermissionRequest.RESOURCE_AUDIO_CAPTURE); }
+                    if (cam == mic || !ORIGEN.startsWith(r.getOrigin().toString().replaceAll("/$", ""))) { r.deny(); return; }   // de a uno
+                    String p = cam ? Manifest.permission.CAMERA : Manifest.permission.RECORD_AUDIO;
+                    if (tiene(p)) r.grant(r.getResources()); else { if (espera != null) espera.deny(); espera = r; requestPermissions(new String[] { p }, 1); }
                 } });
             }
         });
@@ -75,7 +75,7 @@ public class Main extends Activity {
     boolean tiene(String p) { return checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED; }
     @Override public void onRequestPermissionsResult(int c, String[] p, int[] g) {
         boolean ok = g.length > 0 && g[0] == PackageManager.PERMISSION_GRANTED;
-        if (c == 1 && espera != null) { if (ok) espera.grant(new String[] { PermissionRequest.RESOURCE_VIDEO_CAPTURE }); else espera.deny(); espera = null; }
+        if (c == 1 && espera != null) { if (ok) espera.grant(espera.getResources()); else espera.deny(); espera = null; }
         if (c == 2 && traMic != null) { Runnable r = traMic; traMic = null; r.run(); }
     }
     @Override public void onWindowFocusChanged(boolean f) { super.onWindowFocusChanged(f); if (f) w.setSystemUiVisibility(View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION); }
@@ -94,6 +94,13 @@ public class Main extends Activity {
     }
 
     class Puente {
+        /** Lista de canciones de un álbum (catálogo público de iTunes). Solo acepta un número. */
+        @JavascriptInterface public void disco(String id, final String album) { corre(nube, id, new Tarea() { public String run() throws Exception {
+            if (!album.matches("\\d{3,15}")) throw new IOException("Álbum inválido.");
+            return Net.leer((HttpURLConnection) new URL("https://itunes.apple.com/lookup?id=" + album + "&entity=song&limit=200").openConnection(), 10000);
+        } }); }
+        /** Esta versión nativa permite que la pantalla use el micrófono para el ritmo. */
+        @JavascriptInterface public boolean oye() { return true; }
         @JavascriptInterface public int version() { return ota.version(); }
         @JavascriptInterface public void arranco() { ota.arranco(); }
         @JavascriptInterface public void actualizar(String id) { revisar(id); }

@@ -18,7 +18,7 @@ const STY = [['classic', 'Classic'], ['rich', 'Rich'], ['ice', 'Over Ice']];
 const ML = 29.5735;
 
 const base = {
-  size: 4, style: 'classic', bag: 'b1', pend: null, log: [], ip: '', sound: true, autoId: true, idle: 3,
+  size: 4, style: 'classic', bag: 'b1', pend: null, log: [], ip: '', sound: true, autoId: true, ritmo: true, idle: 3,
   rates: { 24: 34.6 / 22 },                 // medido el 23 dic 2026: 22 s = 34,6 g
   bags: [
     { id: 'b1', name: 'La Cumbre Tarrazú', info: 'Red honey, Finca La Esmeralda', roast: 'medio', ground: false, ratio: 15.4, grind: 24 },
@@ -232,8 +232,8 @@ function rMus() {
   const v = vinilo(), t = v ? (V ? V.title || V.album : 'Vinilo') : M.title || (M.on ? 'Nada sonando' : 'Sin conexión'), a = v ? (V ? [V.artist, V.title ? V.album : ''].filter(Boolean).join(', ') : listening ? 'Escuchando el disco…' : 'Tornamesa') : [M.artist, M.album].filter(Boolean).join(', '), art = v ? (V && V.art) || '' : M.art, play = M.st === 'play' || M.st === 'loading';
   $('ct1').textContent = $('ct2').textContent = t; $('ca1').textContent = $('ca2').textContent = a;
   const k = art + play; if (k !== artKey) { artKey = k; ['cov1', 'cov2'].forEach(i => { const c = $(i); c.innerHTML = play ? LP.replace('class="G"', 'class="gira"') : LP; if (/^(https?:|data:image)/.test(art)) { const im = new Image(); im.alt = ''; im.onerror = () => im.remove(); im.src = art; c.appendChild(im); } }); }
-  document.querySelectorAll('.pp').forEach(x => x.setAttribute('d', play ? 'M6 5h4v14H6zM14 5h4v14h-4z' : 'M7 4v16l13-8z')); $('fu').textContent = v ? 'Vinilo' : M.mode === 31 ? 'Spotify' : 'Música'; $('p-next').hidden = v; document.body.style.setProperty('--mu', v ? 'var(--vi)' : 'var(--sp)'); $('cov1').classList.toggle('gira', v && play); suena(play);
-  $('pr').style.visibility = !v && M.len > 0 ? 'visible' : 'hidden'; $('pr').querySelector('b').style.width = (M.len ? clamp(M.pos / M.len * 100, 0, 100) : 0) + '%';
+  document.querySelectorAll('.pp').forEach(x => x.setAttribute('d', play ? 'M6 5h4v14H6zM14 5h4v14h-4z' : 'M7 4v16l13-8z')); $('fu').textContent = v ? 'Vinilo' + (V && V.lista ? `, canción ${V.i + 1} de ${V.lista.length}` : '') : M.mode === 31 ? 'Spotify' : 'Música'; $('p-next').hidden = v; document.body.style.setProperty('--mu', v ? 'var(--vi)' : 'var(--sp)'); $('cov1').classList.toggle('gira', v && play); suena(play);
+  const largo = v ? (V && V.at && V.len) || 0 : M.len, va = v ? vPos() : M.pos; $('pr').style.visibility = largo > 0 ? 'visible' : 'hidden'; $('pr').style.pointerEvents = v ? 'none' : ''; $('pr').querySelector('b').style.width = (largo ? clamp(va / largo * 100, 0, 100) : 0) + '%';
   if (!dVol.held && Date.now() - volHold > 2500) dVol.set(M.vol); $('mute').setAttribute('aria-pressed', M.mute); $('mute').textContent = M.mute ? 'Quitar silencio' : 'Silenciar';
   $('prev').disabled = $('next').disabled = v; $('prev').style.opacity = $('next').style.opacity = v ? .3 : 1;
   $('mavi').hidden = M.on; $('mavt').textContent = S.ip ? 'No encuentro el WiiM en ' + S.ip + '.' : 'Todavía no está conectado al WiiM.'; $('mavb').hidden = demo;
@@ -269,22 +269,50 @@ async function poll() {
   try {
     const p = JSON.parse(await wi('getPlayerStatus')), was = M.mode; fail = 0;
     M.on = true; M.st = p.status === 'none' ? 'stop' : p.status; M.mode = +p.mode; M.vol = +p.vol; M.mute = p.mute === '1' || p.mute === 1; M.pos = +p.curpos || 0; M.len = +p.totlen || 0;
-    if (M.mode === 40 && was !== 40) { V = null; lastListen = 0; misses = 0; }
+    if (M.mode === 40 && was !== 40) { V = null; lastListen = 0; misses = 0; lado = { t0: Date.now(), fin: false }; }
     if (!vinilo()) { try { const o = JSON.parse(await wi('getMetaInfo')).metaData || {}, m = {}; Object.keys(o).forEach(k => m[k.trim()] = o[k]); M.title = un(m.title); M.artist = un(m.artist); M.album = un(m.album); M.art = un(m.albumArtURI); } catch (e) { } }
     if (!presets.length && !poll.p) { poll.p = 1; try { presets = (JSON.parse(await wi('getPresetInfo')).preset_list || []).slice(0, 12); rBar(); } catch (e) { } }
-    // Vinilo: escucha al inicio y luego cada 4 min; tras 3 fallos seguidos, solo a pedido
-    if (vinilo() && S.autoId && N.hasKey('audd') && !(V && V.foto) && misses < 3 && M.st === 'play' && Date.now() - lastListen > (V ? 240000 : 45000)) escuchar(false);
+    // Vinilo: escucha al inicio, cuando no sabe qué sigue, y confirma cada 10 min; tras 3 fallos seguidos, solo a pedido
+    if (vinilo() && S.autoId && N.hasKey('audd') && !lado.fin && misses < 3 && M.st === 'play' && Date.now() - lastListen > (!V || !V.at ? 45000 : V.pide ? 12000 : 600000)) escuchar(false);
   } catch (e) { if (++fail > 2) M.on = false; } finally { polling = false; rMus(); }
+}
+/* Seguir el disco: con el segundo exacto y la lista del álbum, la app sabe qué suena sin volver a consultar */
+let lado = { t0: Date.now(), fin: false }; const listas = {};
+const vPos = () => V && V.at ? V.p + (Date.now() - V.at) / 1000 : 0;
+async function ponLista(v, id, cancion) {
+  try {
+    const l = listas[id] || (listas[id] = JSON.parse(await call('disco', id)).results.filter(x => x.wrapperType === 'track' && x.kind === 'song' && x.trackTimeMillis).sort((a, b) => a.discNumber - b.discNumber || a.trackNumber - b.trackNumber).map(x => ({ id: String(x.trackId), t: x.trackName, a: x.artistName, len: x.trackTimeMillis / 1000 })));
+    let i = l.findIndex(x => x.id === cancion); if (i < 0) i = l.findIndex(x => x.t.toLowerCase() === String(v.title).toLowerCase()); if (V === v && i >= 0) { v.lista = l; v.i = i; v.len = l[i].len; rMus(); }
+  } catch (e) { }
+}
+function siguiente(p) { const x = V.lista && V.lista[V.i + 1]; if (!x) return false; V = Object.assign({}, V, { i: V.i + 1, n: V.i + 2, title: x.t, artist: x.a, len: x.len, p, at: Date.now() }); rMus(); return true; }
+function huecoVinilo(seg) {                       // hubo silencio y volvió la música
+  if (!vinilo()) return; if (seg > 15) { lado = { t0: Date.now(), fin: false }; misses = 0; if (V) V.pide = true; return; }   // otro lado u otro disco
+  if (!V || !V.at) return; const falta = V.len - vPos();
+  if (V.lista && falta < 15 && falta > -5) siguiente(0); else if (V.lista && vPos() < 15) { V.p = 0; V.at = Date.now(); } else V.pide = true;
+}
+function sigueVinilo() {
+  if (!vinilo() || !V || !V.len || lado.fin || M.st !== 'play') return; const p = vPos(); if (p > V.len + 2 && !siguiente(p - V.len) && p > V.len + 8) V.pide = true; if (act !== 'cafe') rMus();
+}
+/** Avance en el lado y dónde empieza cada canción, de 0 (borde) a 1 (centro). Los lados se estiman partiendo el álbum en mitades. */
+function avance() {
+  if (V && V.lista) {
+    const l = V.lista, T = l.reduce((a, x) => a + x.len, 0), n = T <= 3120 ? 2 : Math.ceil(T / 1380); let c = 0, k = 0, ini = 0, aqui = 0, li = 0; const cor = [];
+    for (let i = 0; i < l.length; i++) { if (i && k < n - 1 && c + l[i].len / 2 > T * (k + 1) / n) { k++; ini = c; } cor.push([k, c - ini]); if (i === V.i) { aqui = c - ini; li = k; } c += l[i].len; }
+    const S0 = Math.max(1320, T / n); return { f: clamp((aqui + Math.min(vPos(), V.len)) / S0, 0, 1), cortes: cor.filter(x => x[0] === li && x[1]).map(x => x[1] / S0) };
+  }
+  return { f: clamp((Date.now() - lado.t0) / 1320000, 0, 1), cortes: [] };
 }
 async function escuchar(manual) {
   if (demo) return toast('En la tablet, aquí escucha el disco con el micrófono.');
   if (!N.hasKey('audd')) return manual && (toast('Falta la clave de AudD en Ajustes. También podés usar la foto.'));
-  if (listening) return; listening = true; lastListen = Date.now(); rMus();
+  if (listening) return; listening = true; lastListen = Date.now(); rMus(); oido.pausa = true; callaOido();   // el reconocimiento usa el micrófono solo
   try {
     const r = JSON.parse(await call('listen')), s = r.result; if (r.status !== 'success') throw new Error((r.error && r.error.error_message) || 'AudD no respondió.');
     if (!s) { misses++; if (manual) toast('No reconocí este disco. Probá en otra parte de la canción.'); }
-    else { misses = 0; let art = ''; if (s.apple_music && s.apple_music.artwork) art = s.apple_music.artwork.url.replace('{w}', 1000).replace('{h}', 1000); else if (s.spotify && s.spotify.album && s.spotify.album.images[0]) art = s.spotify.album.images[0].url; V = { title: s.title, artist: s.artist, album: s.album, art }; }
-  } catch (e) { misses++; if (manual) toast(e.message); } finally { listening = false; if (manual) misses = 0; rMus(); }
+    else { misses = 0; let art = ''; const am = s.apple_music || {}, sp = s.spotify || {}, tc = String(s.timecode || '0').split(':').reduce((a, b) => a * 60 + (+b || 0), 0), foto = V && V.foto; if (s.apple_music && s.apple_music.artwork) art = s.apple_music.artwork.url.replace('{w}', 1000).replace('{h}', 1000); else if (s.spotify && s.spotify.album && s.spotify.album.images[0]) art = s.spotify.album.images[0].url; V = { title: s.title, artist: s.artist, album: s.album, art: foto ? V.art : art, foto, p: tc, at: lastListen, len: (am.durationInMillis || sp.duration_ms || 0) / 1000, n: am.trackNumber || sp.track_number || 0, visto: Date.now() };
+      const u = String(am.url || '').match(/\/album\/[^?]*?(\d+)(?:\?.*?\bi=(\d+))?/); if (u && N.disco) ponLista(V, u[1], u[2]); }
+  } catch (e) { misses++; if (manual) toast(e.message); } finally { listening = false; oido.pausa = false; atiende(); if (manual) misses = 0; rMus(); }
 }
 async function buscar() {
   toast('Buscando el WiiM en la red…'); try { S.ip = await call('scan'); save(); poll.p = 0; await poll(); toast('WiiM conectado en ' + S.ip); if ($('s-ip')) $('s-ip').value = S.ip; } catch (e) { toast(e.message); }
@@ -373,11 +401,12 @@ function ajustes() {
   const chk = (id, t, v) => `<button id="${id}" aria-pressed="${v}" class="x">${t}: ${v ? 'sí' : 'no'}</button>`;
   hoja(`<h2>Ajustes</h2>${N ? `<label>Dirección del WiiM<input id="s-ip" inputmode="decimal" placeholder="192.168.0.20" value="${esc(S.ip)}"></label><div class="row"><button id="s-b" class="x">Buscar WiiM</button><button id="k1" class="x">Clave de Claude: ${N.hasKey('claude') ? 'puesta' : 'falta'}</button><button id="k2" class="x">Clave de AudD: ${N.hasKey('audd') ? 'puesta' : 'falta'}</button></div>` : '<p>La conexión al WiiM, las claves y el Wi-Fi se ponen en la app de la tablet.</p>'}
   ${N ? `<div class="row"><label class="x">Otra red para el QR<input id="s-w" placeholder="${window.WIFI ? 'Usando el QR que ya tiene la app' : ''}" autocomplete="off" value="${esc(S.wifi ? S.wifi.n : '')}"></label><label class="x">Contraseña de la red<input id="s-p" type="password" autocomplete="off" value="${esc(S.wifi ? S.wifi.p : '')}"></label></div>` : ''}
-  <div class="row">${chk('s-s', 'Clic al girar', S.sound)}${N ? chk('s-a', 'Reconocer vinilos solo', S.autoId) : ''}<button id="s-i" class="x">Volver al cuadro: ${S.idle} min</button></div>
+  <div class="row">${chk('s-s', 'Clic al girar', S.sound)}${N ? chk('s-a', 'Reconocer vinilos solo', S.autoId) : ''}${N && N.oye ? chk('s-r', 'Líneas al ritmo', S.ritmo) : ''}<button id="s-i" class="x">Volver al cuadro: ${S.idle} min</button></div>
   ${N ? `<p>${N.hasVib() ? 'Esta tablet tiene motor de vibración.' : 'Esta tablet no tiene motor de vibración: el clic lo reemplaza.'}</p>` : ''}${N && N.version ? `<button id="s-v">Versión ${N.version()}. Buscar actualización</button>` : ''}<button id="no" class="go">Listo</button>`);
   if ($('s-v')) $('s-v').onclick = async () => { leer(); toast('Buscando…'); try { toast(await call('actualizar')); } catch (e) { toast(e.message); } };
   const leer = () => { if ($('s-ip')) { const x = $('s-ip').value.trim().replace(',', '.'); if (x !== S.ip) { S.ip = x; fail = 0; poll.p = 0; poll(); } S.wifi = { n: $('s-w').value.trim(), p: $('s-p').value }; rWifi(); } save(); };
   if (N) { $('s-b').onclick = () => { leer(); buscar(); }; $('k1').onclick = () => { leer(); N.setKey('claude'); }; $('k2').onclick = () => { leer(); N.setKey('audd'); }; $('s-a').onclick = () => { S.autoId = !S.autoId; leer(); ajustes(); }; }
+  if ($('s-r')) $('s-r').onclick = () => { S.ritmo = !S.ritmo; oido.falla = false; tick(1); leer(); atiende(); ajustes(); };
   $('s-s').onclick = () => { S.sound = !S.sound; tick(1); leer(); ajustes(); }; $('s-i').onclick = () => { S.idle = { 1: 3, 3: 5, 5: 10, 10: 1 }[S.idle] || 3; tick(); leer(); ajustes(); };
   $('no').onclick = () => { leer(); cerrar(); };
 }
@@ -407,7 +436,33 @@ function reloj() {
   } else { $('pct').textContent = $('pcs').textContent = ''; }
 }
 $('b-fin').onclick = () => { tick(1); if (B && !demo) { const s = (Date.now() - B.t) / 1000; if (s > 45) durs()[B.k] = Math.round(s); } B = S.brew = null; save(); rCafe(); reloj(); suena(tocando); if (S.pend) calificar(); };
-const cv = $('cv'), cx = cv.getContext('2d'), quieto = matchMedia('(prefers-reduced-motion:reduce)').matches; let lastD = 0;
+/* ---------- Oído: el micrófono mueve las líneas. Se analiza aquí mismo; no se graba ni se envía ---------- */
+const oido = { on: false, falla: false, abriendo: false, st: null, an: null, ctx: null, b: new Uint8Array(512), v: new Float32Array(90), bajo: 0, medio: 0, golpe: 0, max: 40, vivo: 0, pausa: false };
+const quiereOir = () => tocando && act === 'cuadro' && S.ritmo && !oido.falla && !oido.pausa && !document.hidden && !!(N && N.oye);
+function callaOido() { oido.on = false; if (oido.st) oido.st.getTracks().forEach(t => t.stop()); oido.st = null; if (oido.ctx) oido.ctx.close().catch(() => { }); oido.ctx = oido.an = null; }
+async function atiende() {
+  if (!quiereOir()) { if (oido.on) callaOido(); return; } if (oido.on || oido.abriendo) return; oido.abriendo = true;
+  try {
+    const s = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } }); oido.st = s;
+    if (!quiereOir()) return callaOido();
+    const c = oido.ctx = new (window.AudioContext || window.webkitAudioContext)(), an = oido.an = c.createAnalyser(); an.fftSize = 2048; an.smoothingTimeConstant = .55; an.minDecibels = -95; an.maxDecibels = -20;
+    oido.b = new Uint8Array(an.frequencyBinCount); c.createMediaStreamSource(s).connect(an); c.resume().catch(() => { }); oido.on = true; oido.vivo = 0; oido.calla = 0;
+  } catch (e) { oido.falla = true; callaOido(); if (e.name === 'NotAllowedError') toast('Sin permiso de micrófono, las líneas se mueven solas.'); }
+  finally { oido.abriendo = false; }
+}
+function escuchaRitmo(ms) {
+  if (!oido.on || !oido.an) return false; const o = oido, b = o.b, hz = o.ctx.sampleRate / 2 / b.length; o.an.getByteFrequencyData(b);
+  let pico = 0; const banda = (f0, f1) => { const i0 = Math.max(1, Math.floor(f0 / hz)), i1 = Math.max(i0 + 1, Math.ceil(f1 / hz)); let s = 0; for (let i = i0; i < i1; i++) s += b[i] || 0; return s / (i1 - i0); };
+  const cr = []; for (let i = 0; i < 90; i++) { const f = 45 * Math.pow(180, i / 90); cr.push(banda(f, f * 1.07) * (.75 + i / 180)); pico = Math.max(pico, cr[i]); }
+  o.max = Math.max(45, pico, o.max * .996); if (pico > 28) o.vivo = ms;      // se ajusta solo a música suave o fuerte
+  for (let i = 0; i < 90; i++) { const x = Math.pow(clamp((cr[i] - 14) / (o.max - 14), 0, 1), 1.5); o.v[i] += (x - o.v[i]) * (x > o.v[i] ? .7 : .2); }
+  if (vinilo()) { const callado = pico < 24 || pico < o.max * .3; if (callado) { if (!o.calla) o.calla = ms; if (ms - o.calla > 20000) lado.fin = true; } else if (o.calla) { const s = (ms - o.calla) / 1000; o.calla = 0; if (s > 1 || lado.fin) { huecoVinilo(lado.fin ? 99 : s); } } }
+  const g = clamp(banda(45, 150) / o.max, 0, 1), sube = g - o.bajo; o.golpe = Math.max(o.golpe * .86, sube > .07 ? Math.min(1, sube * 3.5) : 0); o.bajo += (g - o.bajo) * (sube > 0 ? .45 : .12); o.medio += (clamp(banda(300, 2500) / o.max, 0, 1) - o.medio) * .25;
+  return ms - o.vivo < 4000;      // sin sonido por 4 s: vuelve la animación suave
+}
+document.addEventListener('visibilitychange', atiende);
+
+const cv = $('cv'), cx = cv.getContext('2d'), quieto = matchMedia('(prefers-reduced-motion:reduce)').matches; let lastD = 0, punto = .775;
 function pinta(t) {
   const w = cv.clientWidth; if (!w) return; const k = Math.min(2, devicePixelRatio || 1), W = Math.round(w * k); if (cv.width !== W) cv.width = cv.height = W;
   const R = W / 2, P = (r, a) => [R + R * r * Math.sin(a), R - R * r * Math.cos(a)], TAU = Math.PI * 2; if (quieto) t = 9;
@@ -416,10 +471,25 @@ function pinta(t) {
   const arc = (r, a0, a1, col, al, lw) => { cx.globalAlpha = al; cx.strokeStyle = col; cx.lineWidth = lw * k; cx.beginPath(); cx.arc(R, R, R * r, a0 - TAU / 4, a1 - TAU / 4); cx.stroke(); };
   const dot = (r, a, s, col, al = 1) => { const p = P(r, a); cx.globalAlpha = al; cx.fillStyle = col; cx.beginPath(); cx.arc(p[0], p[1], s * k, 0, TAU); cx.fill(); };
   const TX = '#f3ead7', AU = '#d4ac62', CO = '#cf7f45', SP = AU, VI = AU, v = vinilo();
+  const oye = tocando && escuchaRitmo(t * 1000), O = oido;
   if (tocando && v) {
-    // Surcos: anillos finos que ondulan apenas, como un disco en marcha
-    for (let i = 0; i < 17; i++) { const r = .5 + i * .0175; cx.globalAlpha = i % 6 === 5 ? .75 : .16 + .2 * Math.abs(Math.sin(i * 1.7)); cx.strokeStyle = i % 6 === 5 ? VI : TX; cx.lineWidth = 1.1 * k; cx.beginPath(); for (let j = 0; j <= 150; j++) { const a = j / 150 * TAU, p = P(r + .009 * Math.sin(a * 3 + t * 1.1 + i * .33) * Math.sin(a + t * .4), a); j ? cx.lineTo(p[0], p[1]) : cx.moveTo(p[0], p[1]); } cx.stroke(); }
-    const g = t * 1.2 % TAU; for (let i = 0; i < 9; i++) { arc(.5 + i * .032, g + i * .02, g + .34 + i * .02, TX, .3, 1.4); arc(.5 + i * .032, g + Math.PI + i * .02, g + Math.PI + .34 + i * .02, TX, .3, 1.4); }
+    // Surcos: lo ya tocado del lado queda en dorado; lo que falta, tenue
+    const av = avance(), RS = f => .775 - .255 * f, meta = lado.fin ? .515 : RS(av.f); punto += (meta - punto) * .05;
+    for (let i = 0; i < 17; i++) {
+      const r = .52 + i * .016, ya = r >= punto - .004, x = oye ? O.v[Math.min(89, i * 5)] : 0; cx.globalAlpha = Math.min(1, (ya ? .5 : .13 + .1 * Math.abs(Math.sin(i * 1.7))) + .5 * x); cx.strokeStyle = ya ? VI : TX; cx.lineWidth = 1.1 * k; cx.beginPath();
+      for (let j = 0; j <= 150; j++) { const a = j / 150 * TAU, p = P(r + (oye ? .004 + .022 * x + .008 * O.golpe : .009) * Math.sin(a * 3 + t * 1.1 + i * .33) * Math.sin(a + t * .4), a); j ? cx.lineTo(p[0], p[1]) : cx.moveTo(p[0], p[1]); } cx.stroke();
+    }
+    av.cortes.forEach(f => arc(RS(f), 0, TAU, '#0b0a08', 1, 3.5));      // separación entre canciones
+    const g = t * 1.2 % TAU; for (let i = 0; i < 9; i++) { arc(.5 + i * .032, g + i * .02, g + .34 + i * .02, TX, .16, 1.4); arc(.5 + i * .032, g + Math.PI + i * .02, g + Math.PI + .34 + i * .02, TX, .16, 1.4); }
+    if (V && V.at && V.len) arc(.475, 0, TAU * clamp(vPos() / V.len, 0, 1), VI, 1, 3);
+    // El punto: una vuelta por canción, y hacia el centro según avanza el lado
+    const va = V && V.at && V.len ? TAU * clamp(vPos() / V.len, 0, 1) : (Date.now() - lado.t0) / 240000 * TAU, q = P(punto, va), h = 1 + (oye ? O.golpe * .8 : .15 * Math.sin(t * 2)), gl = cx.createRadialGradient(q[0], q[1], 0, q[0], q[1], 22 * k * h);
+    gl.addColorStop(0, 'rgba(236,208,142,.75)'); gl.addColorStop(1, 'rgba(236,208,142,0)'); cx.globalAlpha = lado.fin ? .3 : 1; cx.fillStyle = gl; cx.beginPath(); cx.arc(q[0], q[1], 22 * k * h, 0, TAU); cx.fill(); for (let i = 1; i < 26; i++) dot(punto, va - i * .012, 2.6 * (1 - i / 26), '#ecd08e', .5 * (1 - i / 26)); dot(punto, va, 5.5, '#fff3d6', lado.fin ? .4 : 1);
+  } else if (tocando && oye) {
+    // Espectro en espejo: graves arriba, agudos abajo; los bajos empujan todo el aro
+    const e = O.golpe * .03;
+    for (let i = 0; i < 180; i++) { const a = i / 180 * TAU, j = Math.min(89, i < 90 ? i : 179 - i), x = O.v[j], o1 = Math.max(0, Math.sin(a * 2 + t * .4)), o2 = Math.max(0, Math.sin(a * 3 - t * .3 + 2)); ln(a, .5, .54 + e + o2 * O.medio * .3, TX, .28, 1.2); ln(a, .5, .53 + e + o1 * O.bajo * .26, AU, .36, 1.2); ln(a, .5, .52 + e + x * .34, AU, .55 + .45 * x, 1.4); }
+    if (M.len) arc(.475, 0, TAU * clamp(M.pos / M.len, 0, 1), SP, 1, 3);
   } else if (tocando) {
     // Rayos en capas, como un sunburst que respira
     for (let L = 0; L < 3; L++) for (let i = 0; i < 180; i++) { const a = i / 180 * TAU, z = Math.max(0, Math.sin(a * (L + 1) + t * (.32 + L * .13) * (L % 2 ? -1 : 1) + L * 2)), b = .5 + .5 * Math.sin(t * 2.6 + i * .21 + L); ln(a, .5, .53 + z * (.15 + .08 * L) + b * .02, L === 1 ? TX : AU, L ? .38 : .85, 1.2); }
@@ -438,7 +508,7 @@ function pinta(t) {
   if (tocando && B) { arc(.94, 0, TAU, TX, .16, 7); if (brewN >= 0) arc(.94, 0, TAU * brewN, CO, 1, 7); else arc(.94, t * .8, t * .8 + 1, CO, 1, 7); const e = brewN >= 0 ? TAU * brewN : t * .8 + 1; dot(.94, e, 9, CO); }
   cx.globalAlpha = 1;
 }
-function anima(ms) { requestAnimationFrame(anima); if (act !== 'cuadro') return; const gap = tocando || B ? (quieto ? 1000 : 45) : quieto ? 1000 : 100; if (ms - lastD < gap) return; lastD = ms; pinta(ms / 1000); }
+function anima(ms) { requestAnimationFrame(anima); if (act !== 'cuadro') return; const gap = tocando || B ? (quieto ? 1000 : oido.on ? 30 : 45) : quieto ? 1000 : 100; if (ms - lastD < gap) return; lastD = ms; pinta(ms / 1000); }
 
 /* ---------- Escenarios (solo en la demostración web) ---------- */
 let forzarNoche = false;
@@ -446,7 +516,7 @@ const ESC = [['Reposo'], ['Spotify', 's'], ['Vinilo', 'v'], ['Solo café', 'c'],
 function escena(i) {
   const k = ESC[i][1] || '', sp = /^c?s/.test(k), vi = /^(c|x)?v/.test(k), cafe = /^c(s|v)?$/.test(k); forzarNoche = k === 'n';
   Object.assign(M, { on: true, st: sp || vi ? 'play' : 'pause', mode: vi ? 40 : 31, title: 'Canción de ejemplo', artist: 'Artista de ejemplo', album: '', art: ART1, pos: 82000, len: 214000, vol: 34 });
-  V = vi && k !== 'xv' ? { title: '', album: 'Disco de ejemplo', artist: 'Artista de ejemplo', art: ART2 } : null; listening = k === 'xv';
+  V = vi && k !== 'xv' ? { title: 'Canción tres', album: 'Disco de ejemplo', artist: 'Artista de ejemplo', art: ART2, p: 96, at: Date.now(), len: 228, i: 2, lista: [205, 251, 228, 190, 262, 214, 240, 199, 233, 275].map((len, i) => ({ t: 'Canción ' + ['uno', 'dos', 'tres', 'cuatro', 'cinco', 'seis', 'siete', 'ocho', 'nueve', 'diez'][i], a: 'Artista de ejemplo', len })) } : null; listening = k === 'xv';
   B = cafe ? { t: Date.now() - 151000, est: 240, k: 'x', oz: 18, g: 34.6, name: '' } : null;
   $('esc').querySelectorAll('button').forEach((b, n) => b.setAttribute('aria-pressed', n === i)); rCafe(); reloj(); rMus(); ir(k === 'cafe' || k === 'vinos' ? k : k === 'smusica' || k === 'xv' ? 'musica' : 'cuadro');
 }
@@ -454,12 +524,12 @@ function escena(i) {
 /* ---------- Navegación, reposo ---------- */
 let act = 'cuadro', ult = Date.now();
 const brillo = () => { if (!N) return; const h = new Date().getHours(), n = h >= 22 || h < 5; N.bright(act === 'cuadro' && Date.now() - ult > 60000 ? (n ? .03 : .35) : -1); };
-function ir(s) { act = s; ['cuadro', 'cafe', 'musica', 'vinos'].forEach(x => { $(x).classList.toggle('on', x === s); $('n-' + x).setAttribute('aria-pressed', x === s); }); if (s === 'musica') poll(); if (s === 'vinos') rVinos(); brillo(); }
+function ir(s) { act = s; ['cuadro', 'cafe', 'musica', 'vinos'].forEach(x => { $(x).classList.toggle('on', x === s); $('n-' + x).setAttribute('aria-pressed', x === s); }); if (s === 'musica') poll(); atiende(); if (s === 'vinos') rVinos(); brillo(); }
 ['cuadro', 'cafe', 'musica', 'vinos'].forEach(x => $('n-' + x).onclick = () => { tick(1); ir(x); }); $('n-set').onclick = () => { tick(1); ajustes(); };
 $('p-cafe').onclick = () => { tick(1); ir('cafe'); }; $('mus').onclick = $('cen').onclick = () => { if (M.st === 'play') ir('musica'); else if (B) ir('cafe'); };
 ['pointerdown', 'keydown'].forEach(t => addEventListener(t, () => { ult = Date.now(); document.body.classList.remove('quieto'); brillo(); }, true));
 let n = 0; setInterval(() => {
-  n++; reloj(); document.body.classList.toggle('quieto', act === 'cuadro' && Date.now() - ult > 15000); if (M.st === 'play' && M.len) { M.pos = Math.min(M.len, M.pos + 1000); if (demo) rMus(); }
+  n++; reloj(); atiende(); sigueVinilo(); document.body.classList.toggle('quieto', act === 'cuadro' && Date.now() - ult > 15000); if (M.st === 'play' && M.len) { M.pos = Math.min(M.len, M.pos + 1000); if (demo) rMus(); }
   if (n % (act === 'musica' ? 2 : 5) === 0 && !demo) poll(); if (n % 20 === 0) brillo(); aplicaSiPuede();
   if (N && n > 3600 && new Date().getHours() === 4 && M.st !== 'play' && !B) location.reload();   // refresco diario de madrugada
   if (act !== 'cuadro' && !$('ov').classList.contains('on') && Date.now() - ult > S.idle * 60000) ir('cuadro');
