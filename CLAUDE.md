@@ -4,8 +4,8 @@ Panel de pared para una tablet Android (Galaxy Tab S6): receta de café con dial
 
 - `web/`: la interfaz. **Lo que se publica aquí llega solo a la tablet**, sin reinstalar.
 - `celular/`: página para mandar notas desde el celular y guardar ahí la copia de seguridad (GitHub Pages, rama `gh-pages`, la actualiza `pagina.sh`). Habla con la tablet por ntfy.sh, cifrado de punta a punta; la llave va en el QR y nunca en GitHub.
-- `android/`: el contenedor nativo (cámara, micrófono, vibración, red local, actualizaciones). Cambiarlo sí exige reinstalar.
-- `pruebas/`: pruebas con un WiiM simulado (Python + Playwright). `ritmo.py`: las líneas siguen el micrófono. `vinilo.py`: seguimiento del disco. `funciones.py`: temporizadores, recetas, maridaje, discos, diario, clima, notas y visitas. `fuentes.py`: cambios entre Spotify y vinilo. `spotify.py`: búsqueda en Spotify, despertar el WiiM, dos cuentas y letras (LRCLIB). `reconecta.py`: el WiiM cambia de dirección o se apaga. `viaje.py`: transiciones. `cafetera.py`: oír la Ninja y el molino, tiempos, aviso y calificación. `celular.py`: notas desde el celular.
+- `android/`: el contenedor nativo (cámara, micrófono, vibración, red local, Bluetooth, actualizaciones). Cambiarlo sí exige reinstalar.
+- `pruebas/`: pruebas con un WiiM simulado (Python + Playwright). `ritmo.py`: las líneas siguen el micrófono. `vinilo.py`: seguimiento del disco. `funciones.py`: temporizadores, recetas, maridaje, discos, diario, clima, notas y visitas. `fuentes.py`: cambios entre Spotify y vinilo. `spotify.py`: búsqueda en Spotify, despertar el WiiM, dos cuentas y letras (LRCLIB). `reconecta.py`: el WiiM cambia de dirección o se apaga. `viaje.py`: transiciones. `sub.py`: subwoofer SVS por Bluetooth. `cafetera.py`: oír la Ninja y el molino, tiempos, aviso y calificación. `celular.py`: notas desde el celular.
 
 ## Hacer un cambio
 1. Editar `web/`.

@@ -268,6 +268,49 @@ const uri = s => 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://
 const ART1 = uri('<rect width="200" height="200" fill="#c79a4e"/><path d="M0 120A100 100 0 0 1 200 120V200H0Z" fill="#2a2018"/><circle cx="100" cy="86" r="42" fill="#f3ead7"/><path d="M100 44A42 42 0 0 1 100 128Z" fill="#cf7f45"/><path d="M0 160Q50 130 100 160T200 160V200H0Z" fill="#d4ac62"/>');
 const ART2 = uri('<rect width="200" height="200" fill="#d4ac62"/><path d="M0 0H100V100A100 100 0 0 1 0 0Z" fill="#cf7f45"/><path d="M200 200H100V100A100 100 0 0 1 200 200Z" fill="#4a3220"/><circle cx="150" cy="50" r="34" fill="#f3ead7"/><circle cx="50" cy="150" r="34" fill="#2a2018"/>');
 let artKey = '';
+
+/* ---------- Subwoofer SVS por Bluetooth. Formato de los mensajes: pySVS, de Rubén López (logon84), licencia MIT ---------- */
+const crcS = b => { let c = 0; for (const x of b) { c ^= x << 8; for (let i = 0; i < 8; i++) c = (c & 32768 ? c << 1 ^ 4129 : c << 1) & 65535; } return c; }, le2 = n => [n & 255, n >> 8 & 255], hexS = b => b.map(x => x.toString(16).padStart(2, '0')).join('');
+const tramaS = (tipo, datos) => { const f = [0xaa, ...tipo, ...le2(datos.length + 7), ...datos]; return hexS([...f, ...le2(crcS(f))]); };
+const VOLS = 0x2c, leeS = (desde = 0, n = 52) => tramaS([0xf1, 0x1f], [4, 0, 0, 0, ...le2(desde), ...le2(n)]), poneS = (donde, v) => tramaS([0xf0, 0x1f], [4, 0, 0, 0, ...le2(donde), 2, 0, ...le2(Math.round(v * 10) & 65535)]);
+let sb = { st: 'no', v: null, msg: '', cola: [], leyo: 0, mal: 0 }, sbT = 0, sbP = null, sbVa = false, sbCx = null, sbU = 0;
+window.subLlega = h => {                          // un mensaje puede venir partido, o dos pegados
+  sb.cola.push(...h.match(/../g).map(x => parseInt(x, 16))); const q = sb.cola;
+  while (q.length >= 5) {
+    if (q[0] !== 0xaa) { q.shift(); continue; } const n = q[3] | q[4] << 8; if (n < 7 || n > 512) { q.shift(); continue; } if (q.length < n) break;
+    const f = q.slice(0, n); if (crcS(f.slice(0, -2)) !== (f[n - 2] | f[n - 1] << 8)) { q.shift(); continue; } q.splice(0, n);
+    if (f[1] !== 0xf2 || f[2] !== 0 || f[9] !== 4 || f[10] || f[11] || f[12]) continue; const i = 17 + VOLS - (f[13] | f[14] << 8); if (i < 17 || i + 1 >= n - 2) continue;
+    let v = f[i] | f[i + 1] << 8; if (v >= 0xf000) v -= 65536; v /= 10; if (v < -60 || v > 0) continue; sb.v = v; sb.leyo = Date.now(); rSub();
+  }
+};
+window.subCae = () => { sb.st = sb.v == null ? 'no' : 'pausa'; sb.cola = []; rSub(); };
+const dSub = Dial($('d-sub'), { min: -60, max: 0, step: 1, ticks: 60, big: 1, label: 'Volumen del subwoofer', tint: '#cf7f45', html: v => sb.v == null ? `<div style="font-size:20px;max-width:9em">${esc(sb.msg || 'Conectando…')}</div>` : `<div class="num">${v}<small>dB</small></div><div>subwoofer</div>`, on: v => { sb.v = v; sbU = Date.now(); sbP = v; mandaSub(); } });
+function rSub() { $('d-sub').classList.toggle('espera', sb.v == null && sb.st !== 'mal'); if (!dSub.held && Date.now() - sbU > 1500 && sb.v != null) dSub.set(Math.round(sb.v)); dSub.draw(); }
+function queDial(s) { $('d-vol').hidden = s; $('d-sub').hidden = !s; $('q-g').setAttribute('aria-pressed', !s); $('q-s').setAttribute('aria-pressed', s); if (!s) return; if (demo) { if (sb.v == null) sb.v = -8; return rSub(); } rSub(); conectaSub().catch(() => { }); }
+function reposaSub() { clearTimeout(sbT); sbT = setTimeout(() => { if (sbVa || dSub.held) return reposaSub(); sb.st = 'pausa'; N.subCierra(); }, 60000); }    // el subwoofer acepta una sola conexión: se suelta al minuto
+async function leeSub() { const t = Date.now(); for (let i = 0; i < 3; i++) { await call('subManda', leeS()); for (let j = 0; j < 12; j++) { await pausa(100); if (sb.leyo >= t) return true; } } throw new Error('El subwoofer no contesta.'); }
+function conectaSub() { return sbCx || (sbCx = abreSub().finally(() => sbCx = null)); }
+async function abreSub() {
+  if (sb.st === 'lista') return reposaSub(); sb.cola = []; const di = m => { sb.msg = m; rSub(); };
+  try {
+    sb.st = 'busca'; di('Conectando…'); let ok = false; await call('subPermiso');
+    if (S.sub) try { await call('subAbre', S.sub.m); ok = true; delete S.sub.probar; save(); } catch (e) { if (S.sub.probar) { S.sub = null; save(); throw e; } }
+    if (!ok) { di('Buscando el subwoofer…'); const L = JSON.parse(await call('subBusca')), d = L.find(x => x.s) || (S.sub && L.find(x => x.m === S.sub.m)); if (!d) { if (!S.sub && L.length) eligeSub(L); throw new Error('No encontré el subwoofer.'); } di('Conectando…'); await call('subAbre', d.m); S.sub = { m: d.m, n: d.n }; save(); }
+    if (sbP == null) await leeSub(); sb.st = 'lista'; sb.msg = ''; rSub(); reposaSub();
+  } catch (e) { sb.st = 'mal'; di(e.message + ' Toquen para reintentar.'); if (sb.v != null) toast(e.message); throw e; }
+}
+function eligeSub(L) {
+  const F = L.filter(x => x.n).slice(0, 14); hoja(`<h2>¿Cuál es el subwoofer?</h2><p>No se identificó solo. Es el nombre que sale arriba en la app de SVS.</p><div class="row">${F.map((x, i) => `<button class="x" data-i="${i}">${esc(x.n)}</button>`).join('')}</div><button id="no" class="go">Ninguno</button>`);
+  $('no').onclick = cerrar; $('hoja').querySelectorAll('[data-i]').forEach(b => b.onclick = () => { tick(1); const x = F[b.dataset.i]; S.sub = { m: x.m, n: x.n, probar: 1 }; cerrar(); conectaSub().catch(() => { }); });
+}
+async function mandaSub() {                       // mientras giran, va siempre el último valor
+  if (demo || sbVa) return; sbVa = true; let ult = null;
+  try {
+    while (sbP != null) { if (sb.st !== 'lista') await conectaSub(); const v = sbP; sbP = null; try { await call('subManda', poneS(VOLS, v)); ult = v; } catch (e) { sb.st = 'pausa'; if (sbP == null) sbP = v; if (++sb.mal > 1) throw e; continue; } sb.mal = 0; await pausa(200); }
+    reposaSub(); await pausa(300); if (sbP == null && ult != null) { sbU = 0; await leeSub(); }        // confirma con lo que dice el subwoofer
+  } catch (e) { sbP = null; sb.mal = 0; toast(e.message); } finally { sbVa = false; if (sbP != null) mandaSub(); }
+}
+$('q-g').onclick = () => { tick(1); queDial(false); }; $('q-s').onclick = () => { tick(1); queDial(true); }; $('q-seg').hidden = !(demo || (N && N.subAbre)); $('d-sub').addEventListener('click', () => { if (sb.st === 'mal' && !sbCx) { sb.st = 'no'; queDial(true); } });
 function rMus() {
   const v = vinilo(), t = v ? (V ? V.title || V.album : 'Vinilo') : M.title || (M.on ? 'Nada sonando' : 'Sin conexión'), a = v ? (V ? [V.artist, V.title ? V.album : ''].filter(Boolean).join(', ') : listening ? 'Escuchando el disco…' : 'Tornamesa') : [M.artist, M.album].filter(Boolean).join(', '), art = v ? (V && V.art) || '' : M.art, play = M.st === 'play' || M.st === 'loading';
   $('ct1').textContent = $('ct2').textContent = t; $('ca1').textContent = $('ca2').textContent = a;
@@ -1103,7 +1146,7 @@ function ir(s) {
   h.style.setProperty('--ix', (centro ? b.width / 2 : toque.x - b.left) + 'px'); h.style.setProperty('--iy', (centro ? b.height / 2 : toque.y - b.top) + 'px'); h.style.setProperty('--it', mio ? '.68s' : '1.5s'); piezas(de, con);
   const v = viaje = document.startViewTransition(() => { muestra(s); piezas(s, con); }), fin = () => { if (viaje === v) { viaje = null; piezas(); } }; v.ready.catch(() => { }); v.finished.then(fin, fin);
 }
-function muestra(s) { ['cuadro', 'cafe', 'musica', 'vinos', 'cocina', 'casa', 'spot', 'letra'].forEach(x => { $(x === 'casa' ? 'casap' : x).classList.toggle('on', x === s); if ($('n-' + x)) $('n-' + x).setAttribute('aria-pressed', x === s || x === 'musica' && (s === 'spot' || s === 'letra')); }); if (s === 'musica') { poll(); if (!demo && M.on) traePresets(); } atiende(); if (s === 'vinos') rVinos(); if (s === 'cocina') rTem(); if (s === 'casa') rNotas(); if (s === 'spot') rSpot(); if (s === 'letra') { leI = -2; traeLetra(); rLetra(); } brillo(); }
+function muestra(s) { if (s !== 'musica' && !$('d-sub').hidden) queDial(false); ['cuadro', 'cafe', 'musica', 'vinos', 'cocina', 'casa', 'spot', 'letra'].forEach(x => { $(x === 'casa' ? 'casap' : x).classList.toggle('on', x === s); if ($('n-' + x)) $('n-' + x).setAttribute('aria-pressed', x === s || x === 'musica' && (s === 'spot' || s === 'letra')); }); if (s === 'musica') { poll(); if (!demo && M.on) traePresets(); } atiende(); if (s === 'vinos') rVinos(); if (s === 'cocina') rTem(); if (s === 'casa') rNotas(); if (s === 'spot') rSpot(); if (s === 'letra') { leI = -2; traeLetra(); rLetra(); } brillo(); }
 ['cuadro', 'cafe', 'musica', 'vinos', 'cocina', 'casa'].forEach(x => $('n-' + x).onclick = () => { tick(1); ir(x); }); $('n-set').onclick = () => { tick(1); ajustes(); };
 $('p-cafe').onclick = () => { tick(1); ir('cafe'); }; $('mus').onclick = $('cen').onclick = () => { if (M.st === 'play') ir('musica'); else if (B) ir('cafe'); };
 ['pointerdown', 'keydown'].forEach(t => addEventListener(t, () => { ult = Date.now(); document.body.classList.remove('quieto'); brillo(); }, true));

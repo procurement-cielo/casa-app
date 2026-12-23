@@ -19,12 +19,13 @@ import org.json.*;
 
 public class Main extends Activity {
     static final String ORIGEN = "https://casa.local/";
-    static final int NATIVA = 4;   // subir solo cuando cambia el código Java
+    static final int NATIVA = 5;   // subir solo cuando cambia el código Java
     static final String ACTUALIZA = "https://raw.githubusercontent.com/procurement-cielo/casa-app/main/web/";
     final Handler reloj = new Handler(Looper.getMainLooper()); volatile Ota ota;
     WebView w; Vibrator vib; SharedPreferences prefs;
     final ExecutorService wiim = Executors.newSingleThreadExecutor(), nube = Executors.newFixedThreadPool(2);
-    PermissionRequest espera; Runnable traMic;
+    final ExecutorService blue = Executors.newSingleThreadExecutor(); volatile Sub sub;
+    PermissionRequest espera; Runnable traMic; String espSub;
 
     @Override public void onCreate(Bundle b) {
         super.onCreate(b);
@@ -36,6 +37,10 @@ public class Main extends Activity {
         w.setOnLongClickListener(new View.OnLongClickListener() { public boolean onLongClick(View v) { return !(w.getHitTestResult().getType() == WebView.HitTestResult.EDIT_TEXT_TYPE); } });
         WebSettings s = w.getSettings(); s.setJavaScriptEnabled(true); s.setDomStorageEnabled(true); s.setMediaPlaybackRequiresUserGesture(false);
         s.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW); s.setTextZoom(100); s.setAllowFileAccess(false); s.setAllowContentAccess(false);
+        sub = new Sub(this, new Sub.Oyente() {
+            public void llega(final String h) { runOnUiThread(new Runnable() { public void run() { w.evaluateJavascript("window.subLlega && subLlega('" + h + "')", null); } }); }
+            public void cae() { runOnUiThread(new Runnable() { public void run() { w.evaluateJavascript("window.subCae && subCae()", null); } }); }
+        });
         w.addJavascriptInterface(new Puente(), "Nat");
         w.setWebViewClient(new WebViewClient() {
             // La app vive en un origen https ficticio: así la cámara funciona y nada sale a la red
@@ -76,13 +81,14 @@ public class Main extends Activity {
     @Override public void onRequestPermissionsResult(int c, String[] p, int[] g) {
         boolean ok = g.length > 0 && g[0] == PackageManager.PERMISSION_GRANTED;
         if (c == 1 && espera != null) { if (ok) espera.grant(espera.getResources()); else espera.deny(); espera = null; }
+        if (c == 3 && espSub != null) { String id = espSub; espSub = null; permSub(id, false); }
         if (c == 2 && traMic != null) { Runnable r = traMic; traMic = null; r.run(); }
     }
     @Override public void onWindowFocusChanged(boolean f) { super.onWindowFocusChanged(f); if (f) w.setSystemUiVisibility(View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION); }
     @Override public void onBackPressed() { }
     @Override protected void onPause() { super.onPause(); w.onPause(); }
     @Override protected void onResume() { super.onResume(); w.onResume(); }
-    @Override protected void onDestroy() { reloj.removeCallbacksAndMessages(null); wiim.shutdownNow(); nube.shutdownNow(); w.destroy(); super.onDestroy(); }
+    @Override protected void onDestroy() { blue.shutdownNow(); sub.cierra(); reloj.removeCallbacksAndMessages(null); wiim.shutdownNow(); nube.shutdownNow(); w.destroy(); super.onDestroy(); }
 
     void cb(final String id, final boolean ok, final String t) {
         final String js = "natCb(" + JSONObject.quote(id) + "," + ok + "," + JSONObject.quote(t == null ? "Error" : t).replace("\u2028", " ").replace("\u2029", " ") + ")";
@@ -92,6 +98,16 @@ public class Main extends Activity {
     volatile String vuelta = "";
     void mira(Intent i) { if (i != null && i.getData() != null && "casa-pared-app".equals(i.getData().getScheme()) && "spotify".equals(i.getData().getHost())) { vuelta = i.getData().toString(); i.setData(null); w.evaluateJavascript("window.spotifyVuelve && spotifyVuelve()", null); } }
     @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); mira(i); }
+    /** Buscar por Bluetooth pide el permiso de ubicación, y desde Android 12 también el de equipos cercanos. */
+    void permSub(String id, boolean pide) {
+        java.util.List<String> f = new java.util.ArrayList<String>(); boolean ubi = tiene(Manifest.permission.ACCESS_FINE_LOCATION) || tiene(Manifest.permission.ACCESS_COARSE_LOCATION);
+        if (!ubi) { f.add(Manifest.permission.ACCESS_FINE_LOCATION); f.add(Manifest.permission.ACCESS_COARSE_LOCATION); }
+        if (Build.VERSION.SDK_INT >= 31) for (String p : new String[] { "android.permission.BLUETOOTH_SCAN", "android.permission.BLUETOOTH_CONNECT" }) if (!tiene(p)) f.add(p);
+        if (f.isEmpty() || (!pide && ubi)) {
+            int modo = 1; try { modo = android.provider.Settings.Secure.getInt(getContentResolver(), "location_mode"); } catch (Exception e) { }
+            cb(id, modo != 0, modo != 0 ? "ok" : "Enciendan la Ubicación de la tablet: Android la exige para buscar por Bluetooth.");
+        } else if (pide) { espSub = id; requestPermissions(f.toArray(new String[0]), 3); } else cb(id, false, "Falta el permiso de ubicación. Android lo exige para buscar por Bluetooth.");
+    }
     interface Tarea { String run() throws Exception; }
     void corre(ExecutorService e, final String id, final Tarea t) {
         e.execute(new Runnable() { public void run() { try { cb(id, true, t.run()); } catch (Exception x) { cb(id, false, x instanceof UnknownHostException ? "No hay internet." : x instanceof SocketTimeoutException ? "Se tardó demasiado en responder." : x.getMessage()); } } });
@@ -108,6 +124,11 @@ public class Main extends Activity {
             if (!album.matches("\\d{3,15}")) throw new IOException("Álbum inválido.");
             return Net.leer((HttpURLConnection) new URL("https://itunes.apple.com/lookup?id=" + album + "&entity=song&limit=200").openConnection(), 10000);
         } }); }
+        @JavascriptInterface public void subPermiso(final String id) { runOnUiThread(new Runnable() { public void run() { permSub(id, true); } }); }
+        @JavascriptInterface public void subBusca(String id) { corre(blue, id, new Tarea() { public String run() throws Exception { return sub.busca(); } }); }
+        @JavascriptInterface public void subAbre(String id, final String mac) { corre(blue, id, new Tarea() { public String run() throws Exception { return sub.abre(mac); } }); }
+        @JavascriptInterface public void subManda(String id, final String hex) { corre(blue, id, new Tarea() { public String run() throws Exception { return sub.manda(hex); } }); }
+        @JavascriptInterface public void subCierra() { blue.execute(new Runnable() { public void run() { sub.cierra(); } }); }
         /** Esta versión nativa permite que la pantalla use el micrófono para el ritmo. */
         @JavascriptInterface public boolean oye() { return true; }
         @JavascriptInterface public int version() { return ota.version(); }
