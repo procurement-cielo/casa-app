@@ -246,7 +246,7 @@ function rMus() {
   const largo = v ? (V && V.at && V.len) || 0 : M.len, va = v ? vPos() : M.pos; $('pr').style.visibility = largo > 0 ? 'visible' : 'hidden'; $('pr').style.pointerEvents = v ? 'none' : ''; $('pr').querySelector('b').style.width = (largo ? clamp(va / largo * 100, 0, 100) : 0) + '%';
   if (!dVol.held && Date.now() - volHold > 2500) dVol.set(M.vol); $('mute').setAttribute('aria-pressed', M.mute); $('mute').textContent = M.mute ? 'Quitar silencio' : 'Silenciar';
   $('prev').disabled = $('next').disabled = v; $('prev').style.opacity = $('next').style.opacity = v ? .3 : 1;
-  $('mavi').hidden = M.on; $('mavt').textContent = S.ip ? 'No encuentro el WiiM en ' + S.ip + '.' : 'Todavía no está conectado al WiiM.'; $('mavb').hidden = demo;
+  $('mavi').hidden = M.on; $('mavt').textContent = S.ip ? 'El WiiM no contesta. Lo sigo buscando.' : 'Todavía no está conectado al WiiM.'; $('mavb').hidden = demo;
   $('mb').querySelectorAll('[data-m]').forEach(b => b.setAttribute('aria-pressed', (b.dataset.m === 'line-in') === v && M.on)); $('mb').querySelectorAll('.vin').forEach(b => b.hidden = !v);
 }
 function rBar() {
@@ -297,6 +297,13 @@ $('pr').onclick = e => { const r = $('pr').getBoundingClientRect(); M.pos = M.le
 
 const un = s => (!s || /^(unknown|un_?known|null)$/i.test(s)) ? '' : s;
 let polling = false;
+/* Si el WiiM no contesta, lo busca sola en la red: al rato, y cada vez más espaciado hasta 10 minutos */
+let reB = { t: 0, n: 0, ya: false };
+async function rebusca() {
+  if (reB.ya || Date.now() < reB.t) return; reB.ya = true; const antes = S.ip;
+  try { const ip = await call('scan'); if (S.ip === antes) { S.ip = ip; save(); if ($('s-ip')) $('s-ip').value = ip; reB.n = 0; fail = 0; poll.p = 0; setTimeout(poll, 50); } } catch (e) { reB.n++; }
+  finally { reB.t = Date.now() + Math.min(600000, 30000 * 2 ** reB.n); reB.ya = false; }
+}
 async function poll() {
   if (demo || !S.ip || polling) return rMus(); polling = true;
   try {
@@ -307,7 +314,7 @@ async function poll() {
     if (!presets.length && !poll.p) { poll.p = 1; try { presets = (JSON.parse(await wi('getPresetInfo')).preset_list || []).slice(0, 12); rBar(); } catch (e) { } }
     // Vinilo: escucha al inicio, cuando no sabe qué sigue, y confirma cada 10 min; tras 3 fallos seguidos, solo a pedido
     if (vinilo() && S.autoId && N.hasKey('audd') && !lado.fin && misses < 3 && M.st === 'play' && Date.now() - lastListen > (!V || !V.at ? 45000 : V.pide ? 12000 : 600000)) escuchar(false);
-  } catch (e) { if (++fail > 2) M.on = false; } finally { polling = false; rMus(); }
+  } catch (e) { if (++fail > 2) M.on = false; if (fail > 3) rebusca(); } finally { polling = false; rMus(); }
 }
 /* Seguir el disco: con el segundo exacto y la lista del álbum, la app sabe qué suena sin volver a consultar */
 let lado = { t0: Date.now(), fin: false }; const listas = {};
@@ -679,25 +686,41 @@ window.spotifyVuelve = async () => {
   const u = N && N.vuelta ? N.vuelta() : ''; if (!u) return; const q = new URLSearchParams(u.split('?')[1] || ''); ir('spot'); if (q.get('error')) return toast('No se dio el permiso en Spotify.'); if (!q.get('code') || q.get('state') !== sp().st) return toast('Esa conexión ya venció. Intenten de nuevo.');
   try { const d = await spToken({ grant_type: 'authorization_code', code: q.get('code'), redirect_uri: SPV, code_verifier: sp().v }); const c = { a: d.access_token, r: d.refresh_token, e: Date.now() + (d.expires_in - 60) * 1000, n: 'Spotify', u: '' }; delete sp().v; delete sp().st; sp().cu.push(c); sp().i = sp().cu.length - 1; const m = await spApi('/me'); c.n = m.display_name || 'Spotify'; c.u = m.id; const y = sp().cu.findIndex(x => x !== c && x.u === c.u); if (y >= 0) sp().cu.splice(y, 1); sp().i = sp().cu.indexOf(c); save(); toast(`Conectado como ${c.n}.`); rSpot(); } catch (e) { toast(e.message); rSpot(); }
 };
-let spRen = null;
-async function spApi(ruta, o = {}, otra) {
-  const c = spC(); if (!c) throw new Error('Falta entrar a Spotify.');
-  if (Date.now() > c.e || otra === 'token') { if (!spRen) spRen = spToken({ grant_type: 'refresh_token', refresh_token: c.r }).then(d => { c.a = d.access_token; if (d.refresh_token) c.r = d.refresh_token; c.e = Date.now() + (d.expires_in - 60) * 1000; save(); }).finally(() => spRen = null); try { await spRen; } catch (e) { if (e.cod === 'invalid_grant') { sp().cu = sp().cu.filter(x => x !== c); sp().i = 0; save(); rSpot(); throw new Error('La sesión de Spotify venció. Entren de nuevo.'); } throw e; } }
-  const r = await fetch(SPA + ruta, { ...o, headers: { Authorization: 'Bearer ' + c.a, ...(o.body ? { 'Content-Type': 'application/json' } : {}) } }); if (r.status === 401 && !otra) return spApi(ruta, o, 'token');
+const spRen = new WeakMap();
+async function spApi(ruta, o = {}, otra, c = spC()) {
+  if (!c) throw new Error('Falta entrar a Spotify.');
+  if (Date.now() > c.e || otra === 'token') { if (!spRen.has(c)) spRen.set(c, spToken({ grant_type: 'refresh_token', refresh_token: c.r }).then(d => { c.a = d.access_token; if (d.refresh_token) c.r = d.refresh_token; c.e = Date.now() + (d.expires_in - 60) * 1000; save(); }).finally(() => spRen.delete(c))); try { await spRen.get(c); } catch (e) { if (e.cod === 'invalid_grant') { const ac = spC(); sp().cu = sp().cu.filter(x => x !== c); sp().i = Math.max(0, sp().cu.indexOf(ac)); save(); rSpot(); throw new Error('La sesión de Spotify venció. Entren de nuevo.'); } throw e; } }
+  const r = await fetch(SPA + ruta, { ...o, headers: { Authorization: 'Bearer ' + c.a, ...(o.body ? { 'Content-Type': 'application/json' } : {}) } }); if (r.status === 401 && !otra) return spApi(ruta, o, 'token', c);
   if (!r.ok) { const d = await r.json().catch(() => ({})), m = (d.error && (d.error.reason || d.error.message)) || ''; throw Object.assign(new Error(r.status === 429 ? 'Spotify pide esperar un momento.' : /premium/i.test(m) ? 'Para elegir música desde aquí, la cuenta tiene que ser Premium.' : r.status === 403 ? 'Spotify no lo permitió. Revisen que esta cuenta esté agregada en User Management.' : 'Spotify respondió con un error.'), { st: r.status }); }
   return r.status === 204 ? null : r.json().catch(() => null);
 }
-async function spEquipo() {                       // encuentra el WiiM entre los equipos de Spotify
-  let nom = ''; try { const i = JSON.parse(await wi('getStatusEx')); nom = i.DeviceName || i.ssid || ''; } catch (e) { } const L = ((await spApi('/me/player/devices')) || {}).devices || [];
-  return L.find(d => nom && llano(d.name) === llano(nom)) || L.find(d => /wiim/i.test(d.name)) || L.find(d => d.id === sp().eq) || null;
+async function spEquipo(c = spC()) {              // encuentra el WiiM entre los equipos de Spotify de una cuenta
+  let nom = ''; try { const i = JSON.parse(await wi('getStatusEx')); nom = i.DeviceName || i.ssid || ''; } catch (e) { } const L = ((await spApi('/me/player/devices', {}, 0, c)) || {}).devices || [];
+  return L.find(d => nom && llano(d.name) === llano(nom)) || L.find(d => /wiim/i.test(d.name)) || L.find(d => d.id === c.eq) || null;
 }
+/* Spotify olvida los equipos sin uso y el WiiM recuerda una sola cuenta, la última. Primero la elegida; después, las otras */
+async function spDonde() { const yo = spC(); for (const c of [yo, ...sp().cu.filter(x => x !== yo)]) { try { const e = await spEquipo(c); if (e) return { c, e }; } catch (x) { if (c === yo) throw x; } } return null; }
+const favSp = () => presets.find(p => /spotify/i.test((p.source || '') + ' ' + (p.url || '')));
+async function spDespierta() {                    // un favorito de Spotify guardado en el WiiM vuelve a abrir la sesión; en silencio, porque enseguida suena lo elegido
+  let d = null; try { await wi('setPlayerCmd:play'); } catch (x) { } await pausa(2500); if (d = await spDonde()) return d;
+  await traePresets(); const f = favSp(); if (!f) return null; const mudo = M.mute;
+  try { if (!mudo) await wi('setPlayerCmd:mute:1'); await wi('MCUKeyShortClick:' + f.number); for (let i = 0; i < 5 && !d; i++) { await pausa(2000); d = await spDonde(); } } catch (x) { } finally { if (!mudo) for (let i = 0; i < 3; i++) try { await wi('setPlayerCmd:mute:0'); break; } catch (x) { await pausa(700); } }
+  return d;
+}
+async function spSuena(d, body) {
+  d.c.eq = d.e.id; save(); const o = { method: 'PUT', body: JSON.stringify(body) }, u = '/me/player/play?device_id=' + d.e.id;
+  try { await spApi(u, o, 0, d.c); } catch (x) { if (x.st !== 404 && x.st !== 502) throw x; await spApi('/me/player', { method: 'PUT', body: JSON.stringify({ device_ids: [d.e.id], play: false }) }, 0, d.c); await pausa(1200); await spApi(u, o, 0, d.c); }
+  $('toast').hidden = true; setTimeout(poll, 1200); setTimeout(poll, 3000); ir('cuadro');
+}
+let spYa = false;
 async function spPone(body) {
-  tick(1); toast('Poniendo…'); try {
-    let e = await spEquipo(); if (!e) { try { await wi('setPlayerCmd:play'); } catch (x) { } await pausa(2500); e = await spEquipo(); }     // lo despierta y vuelve a mirar
-    if (!e) { hoja('<h2>Spotify no ve el WiiM</h2><p style="font-size:21px">Una sola vez: en el celular, con esta misma cuenta, abran Spotify, toquen el ícono de dispositivos y elijan el WiiM. Después vuelvan a intentar aquí.</p><button id="no" class="go">Listo</button>'); $('no').onclick = cerrar; return; }
-    sp().eq = e.id; save(); const o = { method: 'PUT', body: JSON.stringify(body) }; try { await spApi('/me/player/play?device_id=' + e.id, o); } catch (x) { if (x.st !== 404 && x.st !== 502) throw x; await spApi('/me/player', { method: 'PUT', body: JSON.stringify({ device_ids: [e.id], play: false }) }); await pausa(1200); await spApi('/me/player/play?device_id=' + e.id, o); }
-    $('toast').hidden = true; setTimeout(poll, 1200); setTimeout(poll, 3000); ir('cuadro');
-  } catch (x) { toast(x.message); }
+  if (spYa) return; spYa = true; tick(1); toast('Poniendo…'); try {
+    let d = await spDonde(); if (!d) { if (M.st !== 'play') { toast('Despertando el WiiM…'); d = await spDespierta(); } }
+    if (!d) { hoja(`<h2>Spotify no ve el WiiM</h2><p style="font-size:21px">En el celular, con la cuenta de ${esc(spC().n)}, abran Spotify, toquen el ícono de dispositivos y elijan el WiiM. Después vuelvan a intentar aquí.</p>${favSp() ? '' : '<p style="color:var(--gr)">Para que Casa pueda despertarlo sola: guarden una playlist de Spotify como Preset en la app WiiM Home.</p>'}<button id="no" class="go">Listo</button>`); $('toast').hidden = true; $('no').onclick = cerrar; return; }
+    if (d.c === spC()) return await spSuena(d, body);
+    $('toast').hidden = true; hoja(`<h2>El WiiM está con la cuenta de ${esc(d.c.n)}</h2><p style="font-size:21px">El WiiM usa una sola cuenta a la vez, la última que lo eligió.</p><button id="sp-ot" class="go">Poner esto con la cuenta de ${esc(d.c.n)}</button><p style="color:var(--gr)">Para pasarlo a ${esc(spC().n)}: en ese celular abran Spotify, toquen el ícono de dispositivos y elijan el WiiM.</p><button id="no" class="x">Cancelar</button>`);
+    $('no').onclick = cerrar; $('sp-ot').onclick = async () => { tick(1); cerrar(); toast('Poniendo…'); try { await spSuena(d, body); } catch (x) { toast(x.st === 404 || x.st === 403 ? 'Esa cuenta no puede abrir esto. Puede ser una playlist privada.' : x.message); } };
+  } catch (x) { toast(x.message); } finally { spYa = false; }
 }
 const spFoto = x => { const i = (x.images || (x.album && x.album.images) || []); return (i[1] || i[0] || {}).url || ''; };
 function spFilas(L, tipo) {
@@ -725,7 +748,7 @@ $('sp-vo').onclick = () => { tick(1); ir('musica'); }; $('sp-ab').onclick = () =
 $('sp-cu').onclick = e => { const i = e.target.dataset.i; if (i == null) return; tick(1); if (i === 'mas') return spEntrar(); if (+i === sp().i) { const b = e.target; if (b.dataset.s) { sp().cu.splice(+i, 1); sp().i = 0; save(); rSpot(); } else { b.dataset.s = 1; b.textContent = '¿Salir de esta cuenta?'; setTimeout(rSpot, 4000); } return; } sp().i = +i; save(); rSpot(); };
 $('sp-l').onclick = async e => {
   const a = e.target.closest('[data-s]'), c = e.target.closest('[data-c]'); if (!a && !c) return; if (demo) return toast('En la tablet, esto suena en el WiiM.'); const z = spI[(a && a.dataset.s) || c.dataset.c]; if (!z) return;
-  if (c) { tick(1); try { await spApi('/me/player/queue?uri=' + encodeURIComponent(z.x.uri), { method: 'POST' }); toast('En la cola.'); } catch (x) { toast(x.st === 404 ? 'Primero pongan algo a sonar.' : x.message); } return; }
+  if (c) { tick(1); try { const d = await spDonde(); await spApi('/me/player/queue?uri=' + encodeURIComponent(z.x.uri), { method: 'POST' }, 0, d ? d.c : spC()); toast('En la cola.'); } catch (x) { toast(x.st === 404 ? 'Primero pongan algo a sonar.' : x.message); } return; }
   spPone(z.t === 'track' ? { uris: z.L.map(x => x.uri), offset: { position: z.i } } : { context_uri: z.x.uri });
 };
 
