@@ -1,52 +1,48 @@
 {
 /* Notas desde el celular. La llave viaja solo en el QR (después del #) y nunca llega a ningún servidor.
-   ntfy.sh reparte mensajes cifrados con AES-GCM; no puede leerlos. */
-const $ = i => document.getElementById(i), BASE = new URLSearchParams(location.search).get('prueba') === '1' && location.hostname === 'localhost' ? 'http://localhost:8199' : 'https://ntfy.sh';
+   Firebase guarda y reparte todo cifrado con AES-GCM; no puede leerlo. */
+const $ = i => document.getElementById(i), BASE = new URLSearchParams(location.search).get('prueba') === '1' && location.hostname === 'localhost' ? 'http://localhost:8199' : 'https://casa-7c25c-default-rtdb.firebaseio.com';
 const b64 = u => { let s = ''; for (let i = 0; i < u.length; i += 8192) s += String.fromCharCode.apply(null, u.subarray(i, i + 8192)); return btoa(s); }, de64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
 const lee = k => { try { return localStorage.getItem(k); } catch (e) { return null; } }, pon = (k, v) => { try { localStorage.setItem(k, v); } catch (e) { } };
-let P = null, llave = null, es = null, L = [], mias = {}, quien = +(lee('casa-yo') || 0), dib = false, hay = false, contesto = false, tCorte = 0;
+let P = null, llave = null, es = null, L = [], mias = {}, quien = +(lee('casa-yo') || 0), dib = false, hay = false, E = {}, tCorte = 0;
 const dato = h => { try { const p = JSON.parse(decodeURIComponent(escape(atob(h.replace(/-/g, '+').replace(/_/g, '/'))))); return /^casa-[0-9a-f]{32}$/.test(p.c) && p.k ? p : null; } catch (e) { return null; } };
 const est = t => $('est').textContent = t;
 
-async function manda(o) {
-  const iv = crypto.getRandomValues(new Uint8Array(12)), c = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, llave, new TextEncoder().encode(JSON.stringify({ ...o, por: 'C' })))), u = new Uint8Array(12 + c.length); u.set(iv); u.set(c, 12);
-  const t = b64(u), id = Math.random().toString(36).slice(2, 10), n = Math.ceil(t.length / 3000);
-  for (let i = 0; i < n; i++) { const r = await fetch(BASE + '/' + P.c, { method: 'POST', body: `${id}.${i}.${n}.${t.slice(i * 3000, i * 3000 + 3000)}` }); if (!r.ok) throw new Error(r.status === 429 ? 'Muchos mensajes seguidos. Prueben en un rato.' : 'No se pudo mandar.'); }
-}
-const partes = {};
-async function llega(m) {
-  const [id, i, n, d] = String(m).split('.'); if (!d || +n > 40) return; const p = partes[id] || (partes[id] = {}); p[i] = d; if (Object.keys(p).length < +n) return; delete partes[id];
-  let o; try { const u = de64(Array.from({ length: +n }, (_, j) => p[j]).join('')); o = JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: u.subarray(0, 12) }, llave, u.subarray(12)))); } catch (e) { return; }
-  if (o.por !== 'T') return; if (!contesto) { contesto = true; siToca(); } est('Conectado con la tablet.'); if (o.q === 'copia') return recibe(o.u); if (o.q === 'copiano') { pideC = false; return dice('La tablet no pudo hacer la copia. Prueben más tarde.'); } if (o.q === 'ok' && mias[o.id]) { mias[o.id].ya = true; pinta(); } if (o.q === 'lista' && Array.isArray(o.l)) { L = o.l; L.forEach(x => delete mias[x.id]); Object.keys(mias).forEach(k => { if (mias[k].ya) delete mias[k]; }); pinta(); }
+const nube = async (ruta, met, d) => { const r = await fetch(`${BASE}/casa/${P.c}/${ruta}.json`, met ? { method: met, body: JSON.stringify(d) } : {}); if (!r.ok) throw new Error(r.status === 401 ? 'La base de datos está cerrada. Revisen las reglas en Firebase.' : 'No se pudo mandar.'); return r.json(); };
+const cifra = async o => { const iv = crypto.getRandomValues(new Uint8Array(12)), c = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, llave, new TextEncoder().encode(JSON.stringify(o)))), u = new Uint8Array(12 + c.length); u.set(iv); u.set(c, 12); return b64(u); };
+const abreO = async t => { const u = de64(t); return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: u.subarray(0, 12) }, llave, u.subarray(12)))); };
+const manda = async o => nube('m', 'POST', { x: await cifra(o) });
+/* E es el estado que publica la tablet: v, última señal; l, lo que hay en la pared; c, fecha de la copia */
+const señal = () => { const m = (Date.now() - (E.v || 0)) / 60000; est(!E.v ? 'Todavía no hay señal de la tablet. Lo que manden le llega cuando se conecte.' : m < 25 ? 'Conectado con la tablet.' : `La tablet está sin conexión desde ${new Date(E.v).toLocaleString('es-CR', { weekday: 'short', hour: 'numeric', minute: '2-digit' })}. Lo que manden le llega cuando vuelva.`); };
+let lU = '', cU = 0; async function cambio() {
+  señal(); if (E.l && E.l !== lU) { lU = E.l; try { const l = await abreO(E.l); if (Array.isArray(l) && lU === E.l) { L = l; L.forEach(z => delete mias[z.id]); pinta(); } } catch (e) { } }
+  if (E.c && E.c !== cU) { cU = E.c; if (E.c < 0) { if (pideC) { pideC = false; dice('La tablet no pudo hacer la copia. Prueben más tarde.'); } } else if (!copia || E.c > copia.t) recibe(); else if (pideC) { pideC = false; pintaC(); } }
 }
 function abre() {
-  if (es) es.close(); es = new EventSource(`${BASE}/${P.c}/sse`); es.onopen = () => { contesto = false; manda({ q: 'pide' }).catch(() => { }); setTimeout(() => { if (!contesto) est('La tablet no contesta ahora. Lo que manden le llega cuando se conecte, hasta 12 horas después.'); }, 8000); };
-  es.onmessage = e => { try { const d = JSON.parse(e.data); if (d.event === 'message') llega(d.message); } catch (x) { } }; es.onerror = () => { es.close(); est('Sin conexión. Reintentando…'); clearTimeout(tCorte); tCorte = setTimeout(abre, 6000); };
+  if (es) es.close(); const e = es = new EventSource(`${BASE}/casa/${P.c}/e.json`), pon1 = (r, d) => { if (r === '/') E = d || {}; else { const k = r.split('/')[1]; if (d === null) delete E[k]; else E[k] = d; } };
+  e.addEventListener('put', m => { const d = JSON.parse(m.data); pon1(d.path, d.data); cambio(); }); e.addEventListener('patch', m => { const d = JSON.parse(m.data); Object.keys(d.data || {}).forEach(k => pon1((d.path === '/' ? '' : d.path) + '/' + k, d.data[k])); cambio(); });
+  const corte = () => { e.close(); if (es !== e) return; est('Sin conexión. Reintentando…'); clearTimeout(tCorte); tCorte = setTimeout(abre, 6000); }; e.onerror = corte; e.addEventListener('cancel', corte); e.addEventListener('auth_revoked', corte);
 }
+setInterval(() => { if (es && es.readyState === 1) señal(); }, 60000);
 function fila(x, estado) {
   const d = document.createElement('div'); d.className = 'nt'; if (/^data:image\/png;base64,/.test(x.img || '')) { const i = new Image(); i.src = x.img; i.alt = 'Dibujo'; d.append(i); } else d.append(x.dib ? 'Un dibujo' : x.txt || '');
   const p = document.createElement('div'); p.append(`${x.de}, ${new Date(x.t).toLocaleString('es-CR', { weekday: 'short', hour: 'numeric', minute: '2-digit' })}${estado ? '. ' + estado : ''}`);
   if (!estado) { const b = document.createElement('button'); b.textContent = 'Quitar'; b.onclick = async () => { b.disabled = true; try { await manda({ q: 'quita', id: x.id }); } catch (e) { b.disabled = false; est(e.message); } }; p.append(b); } d.append(p); return d;
 }
-function pinta() { const e = Object.values(mias); $('li').replaceChildren(...e.map(x => fila(x, x.ya ? 'Ya está en la pared' : 'Enviada')), ...L.map(x => fila(x))); if (!e.length && !L.length) { const p = document.createElement('p'); p.className = 'vac'; p.textContent = 'No hay notitas.'; $('li').append(p); } }
+function pinta() { const e = Object.values(mias); $('li').replaceChildren(...e.map(x => fila(x, 'Enviada')), ...L.map(x => fila(x))); if (!e.length && !L.length) { const p = document.createElement('p'); p.className = 'vac'; p.textContent = 'No hay notitas.'; $('li').append(p); } }
 /* Copia de seguridad: se guarda sola en este celular, como mucho una vez al día */
 let copia = null, pideC = false; const bd = () => new Promise((ok, no) => { const r = indexedDB.open('casa', 1); r.onupgradeneeded = () => r.result.createObjectStore('c'); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
 const bdUsa = async (modo, f) => { const b = await bd(); return new Promise((ok, no) => { const t = b.transaction('c', modo), q = f(t.objectStore('c')); t.oncomplete = () => { ok(q.result); b.close(); }; t.onerror = t.onabort = () => no(t.error); }); };
 const dice = t => $('co').textContent = t, cuenta = d => `${(d.vinos || []).length} vinos, ${(d.discos || []).length} discos, ${(d.notas || []).length} notas y ${((d.s || {}).bags || []).length} bolsas de café`;
 const pintaC = () => { $('c-g').hidden = !copia; dice(copia ? `Última copia en este celular: ${new Date(copia.t).toLocaleString('es-CR', { day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' })}. ${cuenta(copia)}.` : 'Este celular todavía no tiene una copia.'); };
-const siToca = () => { if (!copia || Date.now() - copia.t > 20 * 36e5) pideCopia(); };
 async function pideCopia() { if (pideC) return; pideC = true; dice('Pidiendo la copia a la tablet…'); setTimeout(() => { if (pideC) { pideC = false; pintaC(); } }, 60000); try { await manda({ q: 'respalda' }); } catch (e) { pideC = false; pintaC(); } }
-async function recibe(urls) {
-  if (!Array.isArray(urls) || !urls.length || urls.length > 12 || !urls.every(z => String(z).startsWith(BASE + '/file/'))) return; try {
-    const B = []; for (const z of urls) { const r = await fetch(z); if (!r.ok) throw 0; B.push(new Uint8Array(await r.arrayBuffer())); } const u = new Uint8Array(B.reduce((s, b) => s + b.length, 0)); let o = 0; B.forEach(b => { u.set(b, o); o += b.length; });
-    const d = JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: u.subarray(0, 12) }, llave, u.subarray(12)))); if (d.casa !== 1) throw 0; await bdUsa('readwrite', s => { if (copia) s.put(copia, 'antes'); return s.put(d, 'ultima'); }); copia = d; pideC = false; pintaC(); manda({ q: 'respok' }).catch(() => { });
-  } catch (e) { pideC = false; dice('No se pudo guardar la copia en este celular. Prueben "Hacer ahora".'); }
+async function recibe() {
+  try { const c = await nube('copia'), p = c && (Array.isArray(c.p) ? c.p : Object.values(c.p || {})); if (!p || p.length !== c.n) throw 0; const d = await abreO(p.join('')); if (d.casa !== 1) throw 0; await bdUsa('readwrite', s => { if (copia) s.put(copia, 'antes'); return s.put(d, 'ultima'); }); copia = d; pideC = false; pintaC(); }
+  catch (e) { pideC = false; cU = 0; dice('No se pudo guardar la copia en este celular. Prueben "Hacer ahora".'); }
 }
 async function mandaCopia(d) {
-  $('c-op').hidden = true; dice('Mandando la copia a la tablet…'); try {
-    const iv = crypto.getRandomValues(new Uint8Array(12)), c = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, llave, new TextEncoder().encode(JSON.stringify(d)))), u = new Uint8Array(12 + c.length); u.set(iv); u.set(c, 12); const urls = [];
-    for (let i = 0; i < u.length; i += 1900000) { const r = await fetch(`${BASE}/${P.c}?filename=copia.bin`, { method: 'POST', body: u.slice(i, i + 1900000) }), z = await r.json(); if (!r.ok || !z.attachment) throw 0; urls.push(z.attachment.url); } await manda({ q: 'restaura', u: urls }); dice('Listo. Confirmen en la tablet.');
-  } catch (e) { dice('No se pudo mandar. Prueben de nuevo.'); }
+  $('c-op').hidden = true; dice('Mandando la copia a la tablet…'); try { const x = await cifra(d), p = []; for (let i = 0; i < x.length; i += 2400000) p.push(x.slice(i, i + 2400000)); await nube('rest', 'PUT', { n: p.length, p }); await manda({ q: 'restaura' }); dice('Listo. Confirmen en la tablet.'); }
+  catch (e) { dice('No se pudo mandar. Prueben de nuevo.'); }
 }
 $('c-h').onclick = pideCopia; $('c-r').onclick = () => $('c-op').hidden = !$('c-op').hidden; $('c-u').onclick = () => copia ? mandaCopia(copia) : dice('Este celular todavía no tiene una copia.'); $('c-a').onclick = () => $('c-f').click();
 $('c-f').onchange = async () => { const f = $('c-f').files[0]; $('c-f').value = ''; if (!f) return; try { const d = JSON.parse(await f.text()); if (d.casa !== 1) throw 0; mandaCopia(d); } catch (e) { dice('Ese archivo no es una copia de Casa.'); } };
@@ -59,7 +55,7 @@ $('cv').onpointerdown = e => { a = at(e); hay = true; try { $('cv').setPointerCa
 $('en').onclick = async () => {
   const o = { id: 'n' + Date.now() + Math.random().toString(36).slice(2, 6), t: Date.now(), de: P.n[quien] || P.n[0] || 'Celular' };
   if (dib) { if (!hay) return est('Todavía no hay nada dibujado.'); const c = document.createElement('canvas'); c.width = 384; c.height = 216; c.getContext('2d').drawImage($('cv'), 0, 0, 384, 216); o.img = c.toDataURL('image/png'); } else { o.txt = $('tx').value.trim(); if (!o.txt) return est('Escriban algo primero.'); }
-  $('en').disabled = true; try { mias[o.id] = o; await manda({ q: 'nota', o }); if (dib) $('bo').click(); else $('tx').value = ''; pinta(); } catch (e) { delete mias[o.id]; est(e instanceof TypeError ? (navigator.onLine === false ? 'No hay internet.' : 'Todavía no se puede mandar desde el celular: falta cambiar el servicio de mensajes. La nota sigue escrita.') : e.message); } $('en').disabled = false;
+  $('en').disabled = true; try { mias[o.id] = o; await manda({ q: 'nota', o }); if (dib) $('bo').click(); else $('tx').value = ''; pinta(); } catch (e) { delete mias[o.id]; est(e instanceof TypeError ? 'No hay conexión. La nota sigue escrita: prueben de nuevo.' : e.message); } $('en').disabled = false;
 };
 async function arranca() {
   const h = dato(location.hash.slice(1)); if (h) pon('casa-par', location.hash.slice(1)); P = h || dato(lee('casa-par') || '');
@@ -68,6 +64,6 @@ async function arranca() {
   llave = await crypto.subtle.importKey('raw', de64(P.k), 'AES-GCM', false, ['encrypt', 'decrypt']); $('app').hidden = false; $('yo').hidden = P.n.length < 2;
   $('yo').replaceChildren(...P.n.map((n, i) => { const b = document.createElement('button'); b.textContent = 'Soy ' + n; b.setAttribute('aria-pressed', i === quien); b.onclick = () => { quien = i; pon('casa-yo', i); [...$('yo').children].forEach((c, j) => c.setAttribute('aria-pressed', j === i)); }; return b; })); pinta(); try { copia = await bdUsa('readonly', s => s.get('ultima')); if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => { }); } catch (e) { } pintaC(); abre();
 }
-document.addEventListener('visibilitychange', () => { if (!document.hidden && P) abre(); }); addEventListener('hashchange', () => location.reload());
+document.addEventListener('visibilitychange', () => { if (!document.hidden && P && llave) abre(); }); addEventListener('hashchange', () => location.reload());
 arranca();
 }
