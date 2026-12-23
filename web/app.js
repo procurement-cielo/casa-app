@@ -250,8 +250,8 @@ function rMus() {
   $('mb').querySelectorAll('[data-m]').forEach(b => b.setAttribute('aria-pressed', (b.dataset.m === 'line-in') === v && M.on)); $('mb').querySelectorAll('.vin').forEach(b => b.hidden = !v);
 }
 function rBar() {
-  $('mb').innerHTML = `<button data-m="wifi">Spotify y Wi-Fi</button><button data-m="line-in">Vinilo</button><hr><button id="m-dis">Discos</button><button id="m-dia">Diario</button><button class="vin" id="oir">Reconocer disco</button><button class="vin" id="car">Foto de la carátula</button>${presets.length ? '<hr>' : ''}${presets.map(p => `<button data-p="${+p.number}">${esc(p.name || 'Favorito ' + p.number)}</button>`).join('')}`;
-  $('m-dis').onclick = discos; $('m-dia').onclick = () => diario(0); $('oir').onclick = () => escuchar(true); $('car').onclick = () => camara('Mostrá la carátula', async cv => {
+  $('mb').innerHTML = `<button id="m-bu" class="go">Buscar música</button><button id="m-le">Letra</button><button data-m="wifi">Spotify y Wi-Fi</button><button data-m="line-in">Vinilo</button><hr><button id="m-dis">Discos</button><button id="m-dia">Diario</button><button class="vin" id="oir">Reconocer disco</button><button class="vin" id="car">Foto de la carátula</button>${presets.length ? '<hr>' : ''}${presets.map(p => `<button data-p="${+p.number}">${esc(p.name || 'Favorito ' + p.number)}</button>`).join('')}`;
+  $('m-bu').onclick = () => ir('spot'); $('m-le').onclick = () => ir('letra'); $('m-dis').onclick = discos; $('m-dia').onclick = () => diario(0); $('oir').onclick = () => escuchar(true); $('car').onclick = () => camara('Mostrá la carátula', async cv => {
     const k = Math.min(cv.width, cv.height), c = document.createElement('canvas'); c.width = c.height = 480; c.getContext('2d').drawImage(cv, (cv.width - k) / 2, (cv.height - k) / 2, k, k, 0, 0, 480, 480);
     V = { art: c.toDataURL('image/jpeg', .72), album: 'Vinilo', artist: '', title: '', foto: true }; rMus();
     if (N && !N.hasKey('claude')) return;
@@ -301,7 +301,7 @@ async function poll() {
   if (demo || !S.ip || polling) return rMus(); polling = true;
   try {
     const p = JSON.parse(await wi('getPlayerStatus')), was = M.mode; fail = 0;
-    M.on = true; M.st = p.status === 'none' ? 'stop' : p.status; M.mode = +p.mode; M.vol = +p.vol; M.mute = p.mute === '1' || p.mute === 1; M.pos = +p.curpos || 0; M.len = +p.totlen || 0;
+    M.on = true; M.st = p.status === 'none' ? 'stop' : p.status; M.mode = +p.mode; M.vol = +p.vol; M.mute = p.mute === '1' || p.mute === 1; M.pos = +p.curpos || 0; M.p0 = M.pos; M.at0 = Date.now(); M.len = +p.totlen || 0;
     if (M.mode === 40 && was !== 40) { V = proximo; proximo = null; lastListen = 0; misses = 0; lado = { t0: Date.now(), fin: false }; }
     if (!vinilo()) { try { const o = JSON.parse(await wi('getMetaInfo')).metaData || {}, m = {}; Object.keys(o).forEach(k => m[k.trim()] = o[k]); M.title = un(m.title); M.artist = un(m.artist); M.album = un(m.album); M.art = un(m.albumArtURI); } catch (e) { } }
     if (!presets.length && !poll.p) { poll.p = 1; try { presets = (JSON.parse(await wi('getPresetInfo')).preset_list || []).slice(0, 12); rBar(); } catch (e) { } }
@@ -639,6 +639,98 @@ function celular() {
 }
 $('c-cel').onclick = () => { tick(1); celular(); };
 
+/* ---------- Spotify: buscar y elegir desde la tablet (PKCE, sin contraseñas ni secretos en la app) ---------- */
+const SPID = '', SPV = 'casa-pared-app://spotify', SPA = 'https://api.spotify.com/v1', SPT = 'https://accounts.spotify.com/api/token', SPS = 'user-read-playback-state user-modify-playback-state user-read-recently-played playlist-read-private playlist-read-collaborative user-library-read';
+let spQ = '', spN = 0, spT = 0, spI = {}; const sp = () => S.sp || (S.sp = { id: '', cu: [], i: 0 }), spId = () => sp().id || SPID, spC = () => sp().cu[sp().i];
+const b64u = u => b64(u).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+async function spEntrar() {
+  const v = b64u(crypto.getRandomValues(new Uint8Array(48))), st = b64u(crypto.getRandomValues(new Uint8Array(12))), h = b64u(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(v)))); sp().v = v; sp().st = st; save();
+  N.entrar('https://accounts.spotify.com/authorize?' + new URLSearchParams({ client_id: spId(), response_type: 'code', redirect_uri: SPV, code_challenge_method: 'S256', code_challenge: h, state: st, scope: SPS, show_dialog: 'true' }));
+}
+const spToken = async o => { const r = await fetch(SPT, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ client_id: spId(), ...o }) }); const d = await r.json().catch(() => ({})); if (!r.ok) throw Object.assign(new Error(d.error_description || 'Spotify no aceptó la conexión.'), { cod: d.error }); return d; };
+window.spotifyVuelve = async () => {
+  const u = N && N.vuelta ? N.vuelta() : ''; if (!u) return; const q = new URLSearchParams(u.split('?')[1] || ''); ir('spot'); if (q.get('error')) return toast('No se dio el permiso en Spotify.'); if (!q.get('code') || q.get('state') !== sp().st) return toast('Esa conexión ya venció. Intenten de nuevo.');
+  try { const d = await spToken({ grant_type: 'authorization_code', code: q.get('code'), redirect_uri: SPV, code_verifier: sp().v }); const c = { a: d.access_token, r: d.refresh_token, e: Date.now() + (d.expires_in - 60) * 1000, n: 'Spotify', u: '' }; delete sp().v; delete sp().st; sp().cu.push(c); sp().i = sp().cu.length - 1; const m = await spApi('/me'); c.n = m.display_name || 'Spotify'; c.u = m.id; const y = sp().cu.findIndex(x => x !== c && x.u === c.u); if (y >= 0) sp().cu.splice(y, 1); sp().i = sp().cu.indexOf(c); save(); toast(`Conectado como ${c.n}.`); rSpot(); } catch (e) { toast(e.message); rSpot(); }
+};
+let spRen = null;
+async function spApi(ruta, o = {}, otra) {
+  const c = spC(); if (!c) throw new Error('Falta entrar a Spotify.');
+  if (Date.now() > c.e || otra === 'token') { if (!spRen) spRen = spToken({ grant_type: 'refresh_token', refresh_token: c.r }).then(d => { c.a = d.access_token; if (d.refresh_token) c.r = d.refresh_token; c.e = Date.now() + (d.expires_in - 60) * 1000; save(); }).finally(() => spRen = null); try { await spRen; } catch (e) { if (e.cod === 'invalid_grant') { sp().cu = sp().cu.filter(x => x !== c); sp().i = 0; save(); rSpot(); throw new Error('La sesión de Spotify venció. Entren de nuevo.'); } throw e; } }
+  const r = await fetch(SPA + ruta, { ...o, headers: { Authorization: 'Bearer ' + c.a, ...(o.body ? { 'Content-Type': 'application/json' } : {}) } }); if (r.status === 401 && !otra) return spApi(ruta, o, 'token');
+  if (!r.ok) { const d = await r.json().catch(() => ({})), m = (d.error && (d.error.reason || d.error.message)) || ''; throw Object.assign(new Error(r.status === 429 ? 'Spotify pide esperar un momento.' : /premium/i.test(m) ? 'Para elegir música desde aquí, la cuenta tiene que ser Premium.' : r.status === 403 ? 'Spotify no lo permitió. Revisen que esta cuenta esté agregada en User Management.' : 'Spotify respondió con un error.'), { st: r.status }); }
+  return r.status === 204 ? null : r.json().catch(() => null);
+}
+async function spEquipo() {                       // encuentra el WiiM entre los equipos de Spotify
+  let nom = ''; try { const i = JSON.parse(await wi('getStatusEx')); nom = i.DeviceName || i.ssid || ''; } catch (e) { } const L = ((await spApi('/me/player/devices')) || {}).devices || [];
+  return L.find(d => nom && llano(d.name) === llano(nom)) || L.find(d => /wiim/i.test(d.name)) || L.find(d => d.id === sp().eq) || null;
+}
+async function spPone(body) {
+  tick(1); toast('Poniendo…'); try {
+    let e = await spEquipo(); if (!e) { try { await wi('setPlayerCmd:play'); } catch (x) { } await pausa(2500); e = await spEquipo(); }     // lo despierta y vuelve a mirar
+    if (!e) { hoja('<h2>Spotify no ve el WiiM</h2><p style="font-size:21px">Una sola vez: en el celular, con esta misma cuenta, abran Spotify, toquen el ícono de dispositivos y elijan el WiiM. Después vuelvan a intentar aquí.</p><button id="no" class="go">Listo</button>'); $('no').onclick = cerrar; return; }
+    sp().eq = e.id; save(); const o = { method: 'PUT', body: JSON.stringify(body) }; try { await spApi('/me/player/play?device_id=' + e.id, o); } catch (x) { if (x.st !== 404 && x.st !== 502) throw x; await spApi('/me/player', { method: 'PUT', body: JSON.stringify({ device_ids: [e.id], play: false }) }); await pausa(1200); await spApi('/me/player/play?device_id=' + e.id, o); }
+    $('toast').hidden = true; setTimeout(poll, 1200); setTimeout(poll, 3000); ir('cuadro');
+  } catch (x) { toast(x.message); }
+}
+const spFoto = x => { const i = (x.images || (x.album && x.album.images) || []); return (i[1] || i[0] || {}).url || ''; };
+function spFilas(L, tipo) {
+  L = (L || []).filter(Boolean); if (!L.length) return '';
+  return tipo === 'track' ? `<div class="spc">${L.map((x, i) => { const k = 't' + spT + '_' + i; spI[k] = { t: 'track', x, L, i }; return `<div class="spf"><button data-s="${k}">${/^https:/.test(spFoto(x)) ? `<img alt="" loading="lazy" src="${esc(spFoto(x))}">` : ''}<span><b>${esc(x.name)}</b><small>${esc((x.artists || []).map(a => a.name).join(', '))}</small></span></button><button data-c="${k}" aria-label="Agregar a la cola">+ Cola</button></div>`; }).join('')}</div>`
+    : `<div class="dgr">${L.map((x, i) => { const k = tipo[0] + spT + '_' + i + '_' + Object.keys(spI).length; spI[k] = { t: tipo, x }; return `<button data-s="${k}"><div class="cov" ${tipo === 'artist' ? 'style="border-radius:50%"' : ''}>${LP}${/^https:/.test(spFoto(x)) ? `<img alt="" loading="lazy" src="${esc(spFoto(x))}">` : ''}</div><b>${esc(x.name)}</b><small>${esc(tipo === 'album' ? (x.artists || []).map(a => a.name).join(', ') : tipo === 'playlist' ? (x.owner && x.owner.display_name) || 'Playlist' : 'Artista')}</small></button>`; }).join('')}</div>`;
+}
+const spSec = (t, h) => h ? `<h2>${t}</h2>${h}` : '';
+async function rSpot() {
+  const c = spC(), n = ++spN; $('sp-cu').innerHTML = sp().cu.map((x, i) => `<button data-i="${i}" aria-pressed="${i === sp().i}">${esc(x.n)}</button>`).join('') + (c && sp().cu.length < 3 ? '<button data-i="mas">Otra cuenta</button>' : ''); $('sp-q').hidden = !c; $('sp-ab').hidden = !(N && N.abre);
+  if (demo) { $('sp-l').innerHTML = spSec('Resultados de ejemplo', spFilas([1, 2, 3, 4].map(i => ({ name: 'Canción de ejemplo ' + i, artists: [{ name: 'Artista de ejemplo' }] })), 'track')) + spSec('Sus playlists', spFilas(['Domingo lento', 'Cena', 'Para bailar', 'Café'].map(x => ({ name: x, owner: { display_name: 'Ejemplo' } })), 'playlist')); $('sp-q').hidden = false; return; }
+  if (!c) {
+    $('sp-l').innerHTML = !N.entrar ? '<p class="vac">Para conectar Spotify hay que instalar la versión más nueva de la app una vez.</p>' : !spId() ? '<div style="display:grid;gap:16px;max-width:620px"><p style="font-size:21px">Falta el Client ID de Spotify, que se saca una vez en developer.spotify.com.</p><input id="sp-id" maxlength="40" placeholder="Client ID" autocomplete="off"><button id="sp-gu" class="go">Guardar</button></div>' : '<div style="display:grid;gap:16px;max-width:620px"><p style="font-size:21px">Entren una vez con su cuenta Premium. Se abre el navegador y después vuelve solo aquí.</p><button id="sp-en" class="go">Entrar a Spotify</button></div>';
+    if ($('sp-gu')) $('sp-gu').onclick = () => { const v = $('sp-id').value.trim(); if (!/^[0-9a-f]{32}$/i.test(v)) return toast('El Client ID tiene 32 letras y números.'); sp().id = v; save(); rSpot(); }; if ($('sp-en')) $('sp-en').onclick = () => { tick(1); spEntrar(); }; return;
+  }
+  spT++; spI = {}; const q = spQ.trim(); if (!$('sp-l').innerHTML) $('sp-l').innerHTML = '<p class="vac">Cargando…</p>';
+  try {
+    let h; if (q) { const d = await spApi('/search?limit=10&type=track,album,playlist,artist&q=' + encodeURIComponent(q)); if (n !== spN) return; h = spSec('Canciones', spFilas(d.tracks && d.tracks.items, 'track')) + spSec('Álbumes', spFilas(d.albums && d.albums.items, 'album')) + spSec('Playlists', spFilas(d.playlists && d.playlists.items, 'playlist')) + spSec('Artistas', spFilas(d.artists && d.artists.items, 'artist')); }
+    else { const no = () => null, [p, r, a] = await Promise.all([spApi('/me/playlists?limit=30'), spApi('/me/player/recently-played?limit=20').catch(no), spApi('/me/albums?limit=20').catch(no)]); if (n !== spN) return; const vis = {}; h = spSec('Sus playlists', spFilas(p && p.items, 'playlist')) + spSec('Lo último que sonó', spFilas(((r && r.items) || []).map(x => x.track).filter(x => x && !vis[x.uri] && (vis[x.uri] = 1)).slice(0, 8), 'track')) + spSec('Álbumes guardados', spFilas(((a && a.items) || []).map(x => x.album), 'album')); }
+    $('sp-l').innerHTML = h || '<p class="vac">No encontré nada.</p>'; $('sp-l').querySelectorAll('img').forEach(i => i.onerror = () => i.remove()); if (q) $('sp-l').scrollTop = 0;
+  } catch (e) { if (n === spN) $('sp-l').innerHTML = `<p class="vac">${esc(e.message === 'Failed to fetch' ? 'No hay internet.' : e.message)}</p>`; }
+}
+let spD = 0; $('sp-q').oninput = () => { spQ = $('sp-q').value; clearTimeout(spD); spD = setTimeout(rSpot, 450); }; $('sp-q').onkeydown = e => { if (e.key === 'Enter') { $('sp-q').blur(); clearTimeout(spD); rSpot(); } };
+$('sp-vo').onclick = () => { tick(1); ir('musica'); }; $('sp-ab').onclick = () => { tick(1); if (!N.abre()) toast('Spotify no está instalado en esta tablet.'); };
+$('sp-cu').onclick = e => { const i = e.target.dataset.i; if (i == null) return; tick(1); if (i === 'mas') return spEntrar(); if (+i === sp().i) { const b = e.target; if (b.dataset.s) { sp().cu.splice(+i, 1); sp().i = 0; save(); rSpot(); } else { b.dataset.s = 1; b.textContent = '¿Salir de esta cuenta?'; setTimeout(rSpot, 4000); } return; } sp().i = +i; save(); rSpot(); };
+$('sp-l').onclick = async e => {
+  const a = e.target.closest('[data-s]'), c = e.target.closest('[data-c]'); if (!a && !c) return; if (demo) return toast('En la tablet, esto suena en el WiiM.'); const z = spI[(a && a.dataset.s) || c.dataset.c]; if (!z) return;
+  if (c) { tick(1); try { await spApi('/me/player/queue?uri=' + encodeURIComponent(z.x.uri), { method: 'POST' }); toast('En la cola.'); } catch (x) { toast(x.st === 404 ? 'Primero pongan algo a sonar.' : x.message); } return; }
+  spPone(z.t === 'track' ? { uris: z.L.map(x => x.uri), offset: { position: z.i } } : { context_uri: z.x.uri });
+};
+
+/* ---------- Letras (LRCLIB): siguen la canción, también con vinilos ---------- */
+let le = { k: '', L: null, plano: '', st: '' }, leI = -2; const leC = {};
+const posAhora = () => vinilo() ? vPos() : (M.p0 != null ? M.p0 + (M.st === 'play' ? Date.now() - M.at0 : 0) : M.pos) / 1000;
+const lrc = s => { const L = []; String(s || '').split('\n').forEach(l => { const m = [...l.matchAll(/\[(\d+):(\d+(?:\.\d+)?)\]/g)], x = l.replace(/\[[^\]]*\]/g, '').trim(); m.forEach(z => L.push({ t: +z[1] * 60 + +z[2], x })); }); return L.sort((a, b) => a.t - b.t); };
+async function traeLetra() {
+  const v = vinilo(), t = v ? V && V.title : M.title, a = v ? V && V.artist : M.artist, al = v ? V && V.album : M.album, d = v ? (V && V.len) || 0 : M.len / 1000, k = (t || '') + '|' + (a || ''); if (k === le.k) return; le = { k, L: null, plano: '', st: t ? 'busca' : 'nada' }; leI = -2; rLetra(); if (!t) return;
+  if (leC[k]) { le = leC[k]; leI = -2; return rLetra(); } if (demo) { le = { k, L: lrc(LEJ), plano: '', st: 'ok' }; return rLetra(); }
+  const lim = s => s.replace(/\s[-–(\[].*?(remaster|live|version|edit|feat|ft\.|mono|stereo).*$/i, '').trim(), U = 'https://lrclib.net/api/'; let r = null; try {
+    const q = new URLSearchParams({ track_name: t, artist_name: a || '', album_name: al || '' }); if (d) q.set('duration', Math.round(d)); let x = await fetch(U + 'get?' + q); if (x.ok) r = await x.json();
+    if (!r || !(r.syncedLyrics || r.instrumental)) { x = await fetch(U + 'search?' + new URLSearchParams({ track_name: lim(t), artist_name: String(a || '').split(',')[0].trim() })); const l = x.ok ? await x.json() : [], c = z => (z.syncedLyrics ? 0 : 1000) + (d ? Math.abs(z.duration - d) : 0), m = l.filter(z => !d || Math.abs(z.duration - d) < 12).sort((p, w) => c(p) - c(w))[0]; if (m && (m.syncedLyrics || !r)) r = m; }
+    const o = { k, L: r && r.syncedLyrics ? lrc(r.syncedLyrics) : null, plano: (r && r.plainLyrics) || '', st: r && r.instrumental ? 'instr' : r && (r.syncedLyrics || r.plainLyrics) ? 'ok' : 'no' }; leC[k] = o; const ks = Object.keys(leC); if (ks.length > 25) delete leC[ks[0]]; if (le.k === k) { le = o; leI = -2; rLetra(); }
+  } catch (e) { if (le.k === k) { le.st = 'red'; rLetra(); setTimeout(() => { if (le.k === k && le.st === 'red') le.k = ''; }, 15000); } }
+}
+function rLetra() {
+  const v = vinilo(); $('le-t').textContent = v ? (V && V.title) || 'Vinilo' : M.title || 'Nada sonando'; $('le-a').textContent = v ? (V && V.artist) || '' : M.artist || ''; const h = $('le-l'); h.classList.toggle('plano', !le.L); $('le-aj').hidden = !le.L;
+  if (le.L) { h.innerHTML = le.L.map((l, i) => `<p data-l="${i}">${l.x ? l.x.split(/\s+/).map(w => `<span>${esc(w)}</span>`).join(' ') : '<span class="pu">•</span> <span class="pu">•</span> <span class="pu">•</span>'}</p>`).join(''); return; }
+  h.innerHTML = le.plano && le.st === 'ok' ? le.plano.split('\n').map(l => `<p>${esc(l) || '&nbsp;'}</p>`).join('') : `<p class="av">${{ busca: 'Buscando la letra…', nada: v ? 'Cuando reconozca la canción del disco, busco la letra.' : 'Pongan una canción y aquí sale la letra.', instr: 'Es instrumental. A disfrutar.', no: 'No encontré la letra de esta canción.', red: 'No pude conectarme. Reintento en un momento.' }[le.st] || ''}</p>`;
+}
+function animaLetra() {
+  requestAnimationFrame(animaLetra); if (act !== 'letra') return; const h = $('le-l'), p = posAhora() + (S.leA || 0); escuchaRitmo(performance.now()); $('letra').style.setProperty('--g', oido.on ? (oido.golpe * .9).toFixed(3) : '0');
+  if (!le.L) { if (le.plano) { const d = vinilo() ? (V && V.len) || 0 : M.len / 1000; if (d) h.style.transform = `translateY(${-Math.max(0, h.scrollHeight - h.parentNode.clientHeight * .6) * clamp((p - 8) / (d - 16), 0, 1)}px)`; } else h.style.transform = ''; return; }
+  let i = -1; while (i + 1 < le.L.length && le.L[i + 1].t <= p) i++;
+  if (i !== leI) { const P = h.children; for (let j = 0; j < P.length; j++) { const d = j - i; P[j].className = d === 0 ? 'ya' : d < 0 ? 'pas' : d < 3 ? 'cer' : ''; if (d !== 0) [...P[j].children].forEach(s => s.className = s.className.replace(/ ?on/, '')); } const c = P[Math.max(0, i)]; h.style.transform = `translateY(${h.parentNode.clientHeight * .42 - c.offsetTop - c.offsetHeight / 2}px)`; leI = i; }
+  if (i >= 0) { const a = le.L[i], fin = i + 1 < le.L.length ? le.L[i + 1].t : a.t + 5, W = h.children[i].children, tot = [...W].reduce((s, w) => s + w.textContent.length + 1.5, 0), dur = Math.min(fin - a.t, a.x ? tot * .13 + .6 : 99) * .92; let ac2 = 0; for (const w of W) { const on = p - a.t >= dur * ac2 / tot; if (on !== / ?on/.test(w.className)) w.className = (w.className.replace(/ ?on/, '') + (on ? ' on' : '')).trim(); ac2 += w.textContent.length + 1.5; } }
+}
+const LEJ = ['Letra de ejemplo para probar la pantalla', 'Suena la casa y se enciende una luz', 'El café va bajando despacio', '', 'Cada palabra se pinta al cantar', 'La línea que sigue ya viene asomando', 'Y la que pasó se queda atrás', '', 'En la tablet sale la letra real', 'de la canción que esté sonando'].map((x, i) => `[${String(Math.floor((74 + i * 4.2) / 60)).padStart(2, '0')}:${((74 + i * 4.2) % 60).toFixed(2).padStart(5, '0')}]${x}`).join('\n');
+$('le-s').onclick = () => { tick(1); ir('cuadro'); }; [['le-m', -.25], ['le-p', .25]].forEach(x => $(x[0]).onclick = () => { S.leA = clamp((S.leA || 0) + x[1], -5, 5); save(); tick(1); toast(S.leA ? `Letra ${fmt(Math.abs(S.leA), 2)} s ${S.leA > 0 ? 'antes' : 'después'}` : 'Letra en su tiempo original'); });
+$('p-le').onclick = () => { tick(1); ir('letra'); };
+
 /* ---------- Modo visitas ---------- */
 function visitas(on) {
   const cambia = S.vis !== on; S.vis = on; if (!demo) save(); $('visitas').classList.toggle('on', on); if (!on) { $('visitas').innerHTML = ''; if (cambia) ir('cuadro'); return; }
@@ -718,7 +810,7 @@ function reloj() {
 $('b-fin').onclick = () => { tick(1); if (B && !demo) { const s = (Date.now() - B.t) / 1000; if (s > 45) durs()[B.k] = Math.round(s); } B = S.brew = null; save(); rCafe(); reloj(); suena(tocando); if (S.pend) calificar(); };
 /* ---------- Oído: el micrófono mueve las líneas. Se analiza aquí mismo; no se graba ni se envía ---------- */
 const oido = { on: false, falla: false, abriendo: false, st: null, an: null, ctx: null, b: new Uint8Array(512), v: new Float32Array(90), bajo: 0, medio: 0, golpe: 0, max: 40, vivo: 0, pausa: false };
-const quiereOir = () => tocando && act === 'cuadro' && S.ritmo && !oido.falla && !oido.pausa && !document.hidden && !!(N && N.oye);
+const quiereOir = () => tocando && (act === 'cuadro' || act === 'letra') && S.ritmo && !oido.falla && !oido.pausa && !document.hidden && !!(N && N.oye);
 function callaOido() { oido.on = false; if (oido.st) oido.st.getTracks().forEach(t => t.stop()); oido.st = null; if (oido.ctx) oido.ctx.close().catch(() => { }); oido.ctx = oido.an = null; }
 async function atiende() {
   if (!quiereOir()) { if (oido.on) callaOido(); return; } if (oido.on || oido.abriendo) return; oido.abriendo = true;
@@ -819,31 +911,31 @@ function anima(ms) { requestAnimationFrame(anima); if (act !== 'cuadro') return;
 
 /* ---------- Escenarios (solo en la demostración web) ---------- */
 let forzarNoche = false;
-const ESC = [['Reposo'], ['Spotify', 's'], ['Vinilo', 'v'], ['Solo café', 'c'], ['Café y Spotify', 'cs'], ['Café y vinilo', 'cv'], ['Noche', 'n'], ['Receta', 'cafe'], ['Control de música', 'smusica'], ['Vinilo sin reconocer', 'xv'], ['Vinos', 'vinos'], ['Cocina', 'cocina'], ['Notitas', 'casa'], ['Lluvia', 'll'], ['Lluvia y música', 'sll'], ['Discos', 'discos'], ['Diario', 'diario'], ['Visitas', 'visitas']];
+const ESC = [['Reposo'], ['Spotify', 's'], ['Vinilo', 'v'], ['Solo café', 'c'], ['Café y Spotify', 'cs'], ['Café y vinilo', 'cv'], ['Noche', 'n'], ['Receta', 'cafe'], ['Control de música', 'smusica'], ['Vinilo sin reconocer', 'xv'], ['Vinos', 'vinos'], ['Cocina', 'cocina'], ['Notitas', 'casa'], ['Lluvia', 'll'], ['Lluvia y música', 'sll'], ['Letra', 'sletra'], ['Buscar en Spotify', 'spot'], ['Discos', 'discos'], ['Diario', 'diario'], ['Visitas', 'visitas']];
 function escena(i) {
   const k = ESC[i][1] || '', sp = /^c?s/.test(k), vi = /^(c|x)?v/.test(k), cafe = /^c(s|v)?$/.test(k); forzarNoche = k === 'n'; if (clima) { clima.code = /ll$/.test(k) ? 63 : 2; rClima(); }
-  Object.assign(M, { on: true, st: sp || vi ? 'play' : 'pause', mode: vi ? 40 : 31, title: 'Canción de ejemplo', artist: 'Artista de ejemplo', album: '', art: ART1, pos: 82000, len: 214000, vol: 34 });
+  Object.assign(M, { on: true, st: sp || vi ? 'play' : 'pause', mode: vi ? 40 : 31, title: 'Canción de ejemplo', artist: 'Artista de ejemplo', album: '', art: ART1, pos: 82000, p0: 82000, at0: Date.now(), len: 214000, vol: 34 });
   V = vi && k !== 'xv' ? { title: 'Canción tres', album: 'Disco de ejemplo', artist: 'Artista de ejemplo', art: ART2, p: 96, at: Date.now(), len: 228, i: 2, lista: [205, 251, 228, 190, 262, 214, 240, 199, 233, 275].map((len, i) => ({ t: 'Canción ' + ['uno', 'dos', 'tres', 'cuatro', 'cinco', 'seis', 'siete', 'ocho', 'nueve', 'diez'][i], a: 'Artista de ejemplo', len })) } : null; listening = k === 'xv';
   B = cafe ? { t: Date.now() - 151000, est: 240, k: 'x', oz: 18, g: 34.6, name: '' } : null;
   $('esc').querySelectorAll('button').forEach((b, n) => b.setAttribute('aria-pressed', n === i)); rCafe(); reloj(); rMus(); $('ov').classList.remove('on'); visitas(k === 'visitas'); if (k === 'discos') { ir('musica'); return discos(); } if (k === 'diario') { ir('musica'); return diario(0); }
-  ir(k === 'cafe' || k === 'vinos' || k === 'cocina' || k === 'casa' ? k : k === 'smusica' || k === 'xv' ? 'musica' : 'cuadro');
+  ir(k === 'cafe' || k === 'vinos' || k === 'cocina' || k === 'casa' || k === 'spot' ? k : k === 'sletra' ? 'letra' : k === 'smusica' || k === 'xv' ? 'musica' : 'cuadro');
 }
 
 /* ---------- Navegación, reposo ---------- */
 let act = 'cuadro', ult = Date.now();
 const brillo = () => { if (!N) return; const h = new Date().getHours(), n = h >= 22 || h < 5; N.bright(act === 'cuadro' && !S.vis && !sonando && Date.now() - ult > 60000 ? (n ? .03 : .35) : -1); };
-function ir(s) { act = s; ['cuadro', 'cafe', 'musica', 'vinos', 'cocina', 'casa'].forEach(x => { $(x === 'casa' ? 'casap' : x).classList.toggle('on', x === s); $('n-' + x).setAttribute('aria-pressed', x === s); }); if (s === 'musica') { poll(); if (!demo && M.on) traePresets(); } atiende(); if (s === 'vinos') rVinos(); if (s === 'cocina') rTem(); if (s === 'casa') rNotas(); brillo(); }
+function ir(s) { act = s; ['cuadro', 'cafe', 'musica', 'vinos', 'cocina', 'casa', 'spot', 'letra'].forEach(x => { $(x === 'casa' ? 'casap' : x).classList.toggle('on', x === s); if ($('n-' + x)) $('n-' + x).setAttribute('aria-pressed', x === s || x === 'musica' && (s === 'spot' || s === 'letra')); }); if (s === 'musica') { poll(); if (!demo && M.on) traePresets(); } atiende(); if (s === 'vinos') rVinos(); if (s === 'cocina') rTem(); if (s === 'casa') rNotas(); if (s === 'spot') rSpot(); if (s === 'letra') { leI = -2; traeLetra(); rLetra(); } brillo(); }
 ['cuadro', 'cafe', 'musica', 'vinos', 'cocina', 'casa'].forEach(x => $('n-' + x).onclick = () => { tick(1); ir(x); }); $('n-set').onclick = () => { tick(1); ajustes(); };
 $('p-cafe').onclick = () => { tick(1); ir('cafe'); }; $('mus').onclick = $('cen').onclick = () => { if (M.st === 'play') ir('musica'); else if (B) ir('cafe'); };
 ['pointerdown', 'keydown'].forEach(t => addEventListener(t, () => { ult = Date.now(); document.body.classList.remove('quieto'); brillo(); }, true));
 let n = 0; setInterval(() => {
-  n++; reloj(); atiende(); sigueVinilo(); cadaSegundo(n); document.body.classList.toggle('quieto', act === 'cuadro' && Date.now() - ult > 15000); if (M.st === 'play' && M.len) { M.pos = Math.min(M.len, M.pos + 1000); if (demo) rMus(); }
-  if (n % (act === 'musica' ? 2 : 5) === 0 && !demo) poll(); if (n % 20 === 0) brillo(); aplicaSiPuede();
+  n++; reloj(); atiende(); sigueVinilo(); cadaSegundo(n); if (act === 'letra') { if (tocando) ult = Math.max(ult, Date.now() - 60000); traeLetra(); } document.body.classList.toggle('quieto', (act === 'cuadro' || act === 'letra' && tocando) && Date.now() - ult > 15000); if (M.st === 'play' && M.len) { M.pos = Math.min(M.len, M.pos + 1000); if (demo) rMus(); }
+  if (n % (act === 'musica' || act === 'letra' ? 2 : 5) === 0 && !demo) poll(); if (n % 20 === 0) brillo(); aplicaSiPuede();
   if (N && n > 3600 && new Date().getHours() === 4 && M.st !== 'play' && !B) location.reload();   // refresco diario de madrugada
   if (act !== 'cuadro' && !$('ov').classList.contains('on') && Date.now() - ult > S.idle * 60000) ir('cuadro');
 }, 1000);
 if (demo) { document.body.classList.add('demo'); $('esc').hidden = false; $('esc').innerHTML = '<span>Probar escenario:</span>' + ESC.map(e => `<button>${e[0]}</button>`).join(''); $('esc').querySelectorAll('button').forEach((b, i) => b.onclick = () => escena(i)); }
-ejemplos(); reloj(); rCafe(); rWifi(); rTem(); rNotas(); rClima(); if (S.vis && !demo) visitas(true); celAbre(); rMus(); demo ? escena(4) : ir('cuadro'); poll(); requestAnimationFrame(anima);
+ejemplos(); reloj(); rCafe(); rWifi(); rTem(); rNotas(); rClima(); if (S.vis && !demo) visitas(true); celAbre(); requestAnimationFrame(animaLetra); if (N && N.vuelta) window.spotifyVuelve(); rMus(); demo ? escena(4) : ir('cuadro'); poll(); requestAnimationFrame(anima);
 if (window.CASA && window.CASA.nombres) { $('casa').textContent = window.CASA.nombres; }
 if (N && N.arranco) setTimeout(() => N.arranco(), 3000);   // si no llega aquí, la tablet vuelve a la versión anterior
 }

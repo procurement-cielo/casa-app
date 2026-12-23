@@ -19,7 +19,7 @@ import org.json.*;
 
 public class Main extends Activity {
     static final String ORIGEN = "https://casa.local/";
-    static final int NATIVA = 3;   // subir solo cuando cambia el código Java
+    static final int NATIVA = 4;   // subir solo cuando cambia el código Java
     static final String ACTUALIZA = "https://raw.githubusercontent.com/procurement-cielo/casa-app/main/web/";
     final Handler reloj = new Handler(Looper.getMainLooper()); volatile Ota ota;
     WebView w; Vibrator vib; SharedPreferences prefs;
@@ -60,7 +60,7 @@ public class Main extends Activity {
                 } });
             }
         });
-        setContentView(w); cargar();
+        setContentView(w); cargar(); mira(getIntent());
         reloj.postDelayed(new Runnable() { public void run() { revisar(null); reloj.postDelayed(this, 5 * 60000); } }, 20000);
     }
 
@@ -88,12 +88,21 @@ public class Main extends Activity {
         final String js = "natCb(" + JSONObject.quote(id) + "," + ok + "," + JSONObject.quote(t == null ? "Error" : t).replace("\u2028", " ").replace("\u2029", " ") + ")";
         runOnUiThread(new Runnable() { public void run() { w.evaluateJavascript(js, null); } });
     }
+    /** Vuelta del inicio de sesión de Spotify: casa-pared-app://spotify?code=… */
+    volatile String vuelta = "";
+    void mira(Intent i) { if (i != null && i.getData() != null && "casa-pared-app".equals(i.getData().getScheme()) && "spotify".equals(i.getData().getHost())) { vuelta = i.getData().toString(); i.setData(null); w.evaluateJavascript("window.spotifyVuelve && spotifyVuelve()", null); } }
+    @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); mira(i); }
     interface Tarea { String run() throws Exception; }
     void corre(ExecutorService e, final String id, final Tarea t) {
         e.execute(new Runnable() { public void run() { try { cb(id, true, t.run()); } catch (Exception x) { cb(id, false, x instanceof UnknownHostException ? "No hay internet." : x instanceof SocketTimeoutException ? "Se tardó demasiado en responder." : x.getMessage()); } } });
     }
 
     class Puente {
+        /** Abre la página de permiso de Spotify en el navegador. No acepta ninguna otra dirección. */
+        @JavascriptInterface public void entrar(final String u) { if (u.startsWith("https://accounts.spotify.com/authorize?")) runOnUiThread(new Runnable() { public void run() { try { startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(u))); } catch (ActivityNotFoundException e) { } } }); }
+        @JavascriptInterface public String vuelta() { String v = vuelta; vuelta = ""; return v; }
+        /** Abre la app de Spotify si está instalada. */
+        @JavascriptInterface public boolean abre() { final Intent i = getPackageManager().getLaunchIntentForPackage("com.spotify.music"); if (i == null) return false; runOnUiThread(new Runnable() { public void run() { startActivity(i); } }); return true; }
         /** Lista de canciones de un álbum (catálogo público de iTunes). Solo acepta un número. */
         @JavascriptInterface public void disco(String id, final String album) { corre(nube, id, new Tarea() { public String run() throws Exception {
             if (!album.matches("\\d{3,15}")) throw new IOException("Álbum inválido.");
