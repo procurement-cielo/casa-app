@@ -1,0 +1,18 @@
+# Casa
+
+Panel de pared para una tablet Android (Galaxy Tab S6): receta de café con diales y control de música WiiM.
+
+- `web/`: la interfaz. **Lo que se publica aquí llega solo a la tablet**, sin reinstalar.
+- `android/`: el contenedor nativo (cámara, micrófono, vibración, red local, actualizaciones). Cambiarlo sí exige reinstalar.
+- `pruebas/`: pruebas con un WiiM simulado (Python + Playwright).
+
+## Hacer un cambio
+1. Editar `web/`.
+2. `./publicar.sh "qué cambió"`: prueba, sube el número de versión, hace commit y push a `main`.
+3. La tablet revisa cada 5 minutos, comprueba los archivos y aplica el cambio cuando nadie la está tocando. Si la versión nueva no arranca, vuelve a la anterior.
+
+Para deshacer: `git revert` del commit y volver a publicar (el número de versión siempre sube).
+
+## Privado, nunca aquí
+La red Wi-Fi, los nombres, el id de la app y la llave de firma viven en `privado/`, fuera de GitHub. `./construir.sh` los necesita.
+La llave es indispensable para instalar una versión nativa encima de la actual sin perder datos.

@@ -1,0 +1,5 @@
+privado/
+out/
+__pycache__/
+*.apk
+*.jks

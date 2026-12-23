@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8">
+<title>Casa</title>
+<meta name="claude:search" content="Panel de pared para una tablet: prepara café chorreado con diales y controla la música de la casa. Tiene un reloj sunburst de líneas doradas sobre negro, de aire mid-century, un dial de tamaños de cafetera con gramos, molienda y segundos, y un reproductor con dial de volumen y carátula. Parecido a un control de casa o kiosco.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<style>
+/* Mid-century de noche: negro, latón y marfil. Cobre = avance del café. */
+@font-face{font-family:Jost;src:url(jost.woff2);font-weight:100 900}
+:root{color-scheme:dark;--bg:#0b0a08;--pa:#14110d;--tx:#f3ead7;--gr:#a4977f;--li:rgba(212,172,98,.38);--co:#d4ac62;--sp:#d4ac62;--vi:#d4ac62;--mi:var(--co)}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--tx);font:18px/1.4 Jost,Futura,'Century Gothic',system-ui,sans-serif;overflow:hidden;user-select:none;-webkit-user-select:none}
+h1,h2,h3,p{margin:0}h1,h2,h3,.num{line-height:1.05;font-weight:400}
+button,input,select{font:inherit;color:inherit}
+button{min-height:48px;border:1.5px solid var(--li);border-radius:40px;padding:9px 20px;background:none;cursor:pointer}
+button:active{background:rgba(238,232,220,.12)}button.go{background:#d4ac62;border-color:#d4ac62;color:#140f07;font-weight:500}
+button[aria-pressed=true]{border-color:var(--tx);color:var(--tx);box-shadow:inset 0 0 0 1px var(--tx)}
+:focus-visible{outline:2px solid var(--co);outline-offset:4px}
+input,select{width:100%;min-height:48px;border-radius:10px;border:1.5px solid var(--li);background:#141311;padding:8px 14px;font-size:18px}
+option{color:#111}[hidden]{display:none!important}
+#app{height:100%;display:grid;grid-template-columns:92px minmax(0,1fr);padding:env(safe-area-inset-top,0) env(safe-area-inset-right,0) env(safe-area-inset-bottom,0) env(safe-area-inset-left,0)}
+nav{display:flex;flex-direction:column;justify-content:center;gap:18px;padding:10px 8px;z-index:3;transition:opacity 1.2s}
+nav button{border:0;padding:4px 0;font-size:14px;display:grid;justify-items:center;gap:5px;color:var(--gr);border-radius:12px}
+nav button[aria-pressed=true]{box-shadow:none}
+nav svg{width:52px;height:52px;padding:13px;border:1.5px solid var(--li);border-radius:50%;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+nav [aria-pressed=true] svg{border-color:var(--co);color:var(--co)}
+.quieto nav{opacity:0;pointer-events:none}
+.scr{display:none;height:100%;overflow:auto;position:relative}.scr.on{display:grid}
+@media(max-width:700px){#app{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto}nav{flex-direction:row;order:2;padding:6px 8px;gap:4px}nav button{flex:1}nav svg{width:42px;height:42px;padding:10px}}
+.dial{position:relative;touch-action:none;cursor:grab;border-radius:50%;aspect-ratio:1;margin:auto}
+.dial svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.dial i{position:absolute;border-radius:50%}
+.dial .base{inset:9%;background:linear-gradient(150deg,#2b2926,#0d0c0b 55%,#070706);box-shadow:0 1.6em 3em #000,0 0 0 1px #2d2a25}
+.dial .tapa{inset:13.2%;background:radial-gradient(circle,rgba(10,9,8,.62) 0 38%,rgba(10,9,8,0) 70%),conic-gradient(from 20deg,#24221f,#59554e 9%,#2a2825 20%,#191816 34%,#3b3833 46%,#4d4943 54%,#23211e 66%,#161513 80%,#35322e 92%,#24221f);box-shadow:0 0 0 1.5px #c39a52,0 .35em .9em 2px #000,inset 0 1px 0 rgba(255,240,214,.18)}
+.dial .in{position:absolute;inset:0;display:grid;place-content:center;text-align:center;pointer-events:none}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body><div id="esc" hidden></div><div id="app">
+<nav>
+<button id="n-cuadro"><svg viewBox="0 0 24 24"><path d="M3 5h18v14H3zM3 16l5-6 4 4 3-3 6 6"/></svg>Cuadro</button>
+<button id="n-cafe"><svg viewBox="0 0 24 24"><path d="M4 9h13v5a6 6 0 0 1-6 6h-1a6 6 0 0 1-6-6zM17 10h2a2.5 2.5 0 0 1 0 5h-2M8 5V3M13 5V3"/></svg>Café</button>
+<button id="n-musica"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.5"/><path d="M12 6a6 6 0 0 1 6 6"/></svg>Música</button>
+<button id="n-set"><svg viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>Ajustes</button>
+</nav>
+<main style="height:100%;position:relative;overflow:hidden">
+
+<style>
+#cuadro{overflow:hidden;grid-template-columns:minmax(0,1fr) min(84vh,56vw) minmax(0,1fr);align-items:center;padding:0 3vw 0 0;gap:2.4vw;transition:transform 5s,opacity 3s}
+#aro{position:relative;aspect-ratio:1;width:100%}#aro canvas{position:absolute;inset:0;width:100%;height:100%}
+#cen{position:absolute;inset:27%;border-radius:50%;overflow:hidden;display:grid;place-content:center;text-align:center}
+#cen .cov{position:absolute;inset:0;border-radius:50%;display:none}.suena #cen .cov{display:block}
+#pct{font-size:clamp(42px,7vw,92px);font-weight:300}.suena #cen .br{display:none}
+#iz{text-align:right;display:grid;gap:26px}#reloj{font-size:clamp(46px,6.2vw,84px);font-weight:300;letter-spacing:-.02em}#fecha{color:var(--gr);font-size:20px}
+#cafi{display:none}.chorrea #cafi{display:grid;gap:4px;justify-items:end}#cafi b{font-weight:400;font-size:30px;color:var(--co)}#cafi p{color:var(--gr)}#cafi button{margin-top:10px}
+#de{display:grid;gap:20px}#ct1{font-weight:400;font-size:clamp(24px,2.6vw,34px);line-height:1.12}#ca1{color:var(--gr)}
+#fu{font-size:16px;color:var(--mu,var(--sp))}#mus{display:none}.suena #mus{display:block}
+.cir{display:flex;gap:14px;flex-wrap:wrap}.cir button{width:60px;height:60px;padding:0;display:grid;place-items:center}.cir svg{width:26px;height:26px;fill:currentColor}.cir .solo{display:none}.suena .cir .solo{display:grid}.reposo #reloj{display:none}.reposo #fecha{color:var(--tx);font-size:26px}#casa{color:var(--gr);margin-top:6px}body:not(.reposo) #casa{display:none}
+.reposo #iz,.reposo #de{opacity:.9;transition:opacity 1.2s}.quieto.reposo #iz #reloj,.quieto .cir{opacity:.28}
+#cuadro.noche{opacity:.42}
+#wifi{position:absolute;right:2.2vw;bottom:2.6vh;width:88px;height:88px;padding:0;border:0;border-radius:6px;overflow:hidden;opacity:.75}#wifi svg,#qrg svg{display:block;width:100%;height:100%}#qrg{width:min(100%,56vh);margin:auto;border-radius:12px;overflow:hidden}
+.cov{aspect-ratio:1;border-radius:4px;overflow:hidden;background:#141311;position:relative}
+.cov img,.cov svg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+#esc{position:fixed;left:0;right:0;top:0;z-index:5;display:flex;gap:8px;overflow-x:auto;padding:8px 14px;background:#100f0e;align-items:center;font-size:15px}#esc button{flex:none;min-height:44px;padding:4px 14px}#esc span{flex:none;color:var(--gr)}
+.demo #app{padding-top:60px}
+@media(max-width:700px){#cuadro{grid-template-columns:minmax(0,1fr);align-content:center;padding:0 20px;gap:18px;justify-items:center}#aro{width:min(88vw,50vh)}#iz,#de{text-align:center;justify-items:center}.chorrea #cafi{justify-items:center}#iz{gap:10px}.cir{justify-content:center}}
+</style>
+<section class="scr" id="cuadro" aria-label="Cuadro">
+<div id="iz"><div><div id="reloj" class="num"></div><div id="fecha"></div><p id="casa"></p></div>
+<div id="cafi"><p>Chorreando</p><b id="bq"></b><p id="bt"></p><button id="b-fin">Ya está listo</button></div></div>
+<div id="aro"><canvas id="cv" aria-hidden="true"></canvas><div id="cen"><div class="br"><div id="pct" class="num"></div><div id="pcs"></div></div><div class="cov" id="cov1"></div></div></div>
+<div id="de"><div id="mus"><p id="fu"></p><h1 id="ct1"></h1><p id="ca1"></p></div>
+<div class="cir"><button id="p-play" class="solo" aria-label="Reproducir o pausar"><svg viewBox="0 0 24 24"><path class="pp" d=""/></svg></button><button id="p-next" class="solo" aria-label="Siguiente"><svg viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM4 5v14l11-7z"/></svg></button><button id="p-cafe" aria-label="Hacer café"><svg viewBox="0 0 24 24" style="fill:none;stroke:var(--co);stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round"><path d="M4 9h13v5a6 6 0 0 1-6 6h-1a6 6 0 0 1-6-6zM17 10h2a2.5 2.5 0 0 1 0 5h-2M8 5V3M13 5V3"/></svg></button></div>
+<button id="p-rate" hidden style="justify-self:start">¿Cómo quedó el café?</button></div>
+<button id="wifi" aria-label="Conectarse al Wi-Fi" hidden></button></section>
+
+<style>
+#cafe{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr)}
+#cizq{display:grid;grid-template-rows:auto minmax(0,1fr) auto;padding:26px 24px;gap:14px;justify-items:center}
+#cizq h1{font-size:32px;justify-self:start}
+#d-size{width:min(100%,60vh,540px);margin:auto}#d-size .num{font-size:clamp(58px,9vw,112px)}#d-size .t{font-size:20px}
+.seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:6px;border:1.5px solid var(--li);border-radius:40px;padding:5px;width:min(100%,460px)}.seg button{border:0;padding:8px 6px}.seg button[aria-pressed=true]{background:var(--co);color:#140f07;box-shadow:none}
+#cder{border-left:1.5px solid var(--li);padding:24px 28px;display:grid;align-content:space-between;gap:16px;overflow:auto}
+#bolsa{border-radius:16px;display:flex;gap:16px;align-items:center;text-align:left;width:100%;padding:14px 18px}#bolsa div{flex:1}#bolsa b{display:block;font-weight:500;font-size:21px;line-height:1.2}#bolsa small{font-size:15px;opacity:.85}
+#gr{font-size:clamp(72px,10vw,128px);color:var(--co);font-weight:300;letter-spacing:-.03em;white-space:nowrap}#gr small{font-size:.34em;letter-spacing:0}
+#sub{font-size:19px}#aviso{font-size:15px;color:var(--mi);min-height:0}
+.dd{display:grid;grid-template-columns:1fr 1fr;gap:22px}.dd>div{text-align:center}.dd .dial{width:min(100%,24vh,190px)}.dd .num{font-size:30px}.dd p{font-size:15px;margin-top:6px}
+.acc{display:grid;grid-template-columns:1fr 1.4fr;gap:12px}.acc button{min-height:62px;font-size:18px}
+@media(max-width:700px){#cafe{grid-template-columns:minmax(0,1fr)}#cizq{padding:18px 16px}#cder{padding:20px 16px;overflow:visible}.dd .dial{width:150px}#d-size{width:min(84vw,360px)}}
+</style>
+<section class="scr" id="cafe" aria-label="Café">
+<div id="cizq"><h1>¿Cuánto café?</h1><div class="dial" id="d-size"></div>
+<div class="seg" id="estilos"></div></div>
+<div id="cder"><button id="bolsa"><div><b id="bn"></b><small id="bi"></small></div>Cambiar</button>
+<div><div id="gr" class="num"></div><p id="sub"></p><p id="aviso"></p></div>
+<div class="dd"><div><div class="dial" id="d-int"></div><p>Intensidad</p></div><div id="mw"><div class="dial" id="d-mol"></div><p>Molienda</p></div></div>
+<div class="acc"><button id="foto">Foto de la bolsa</button><button class="go" id="empezar">Preparar</button></div></div>
+</section>
+
+<style>
+#musica{grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto}
+#mi{padding:28px;display:grid;align-content:center;justify-items:center;gap:16px}#mi .cov{width:min(100%,50vh)}
+#tt{text-align:center}#tt h1{font-size:clamp(24px,3vw,36px)}#tt p{font-size:18px;margin-top:4px}
+#pr{width:min(100%,50vh);height:28px;padding:11px 0;min-height:0;border:0;border-radius:0}#pr i{display:block;height:3px;border-radius:3px;background:var(--li);overflow:hidden}#pr b{display:block;height:100%;background:var(--sp);width:0}
+#md{display:grid;align-content:center;justify-items:center;gap:22px;padding:24px;border-left:1.5px solid var(--li)}#d-vol{width:min(100%,46vh,400px);margin:auto}#d-vol .num{font-size:clamp(56px,8vw,100px)}
+.tr{display:flex;gap:14px;align-items:center}.tr button{width:68px;height:68px;border-radius:50%;padding:0;display:grid;place-items:center}.tr .go{width:88px;height:88px}.tr svg{width:32px;fill:currentColor}
+#mb{grid-column:1/-1;border-top:1.5px solid var(--li);padding:14px 20px;display:flex;gap:10px;overflow-x:auto;align-items:center}#mb button{flex:none}#mb hr{width:1px;height:32px;border:0;background:var(--li);margin:0 6px;flex:none}
+#mavi{grid-column:1/-1;grid-row:1;align-self:start;background:var(--pa);padding:8px 20px;font-size:16px;z-index:2;display:flex;align-items:center;gap:14px}#mavi[hidden]{display:none}#mavi button{min-height:36px;padding:4px 14px}
+.gira{animation:g 6s linear infinite;transform-origin:50% 50%}@keyframes g{to{transform:rotate(360deg)}}
+@media(max-width:700px){#musica{grid-template-columns:minmax(0,1fr);grid-template-rows:none}#mi{padding:56px 16px 16px}#mi .cov,#pr{width:min(74vw,320px)}#d-vol{width:240px}#mb{position:sticky;bottom:0;background:var(--bg);z-index:2}#cder,#md{border-left:0}.chorrea #iz>div:first-child{display:none}#cuadro{overflow:auto}#wifi{position:static;width:72px;height:72px}#aro{width:min(80vw,40vh)}}
+</style>
+<section class="scr" id="musica" aria-label="Música">
+<div id="mavi" hidden><span id="mavt"></span><button id="mavb">Buscar WiiM</button></div>
+<div id="mi"><div class="cov" id="cov2"></div><div id="tt"><h1 id="ct2"></h1><p id="ca2"></p></div><button id="pr" aria-label="Avanzar en la canción"><i><b></b></i></button></div>
+<div id="md"><div class="dial" id="d-vol"></div><div class="tr">
+<button id="prev" aria-label="Anterior"><svg viewBox="0 0 24 24"><path d="M6 5h2v14H6zM20 5v14L9 12z"/></svg></button>
+<button id="play" class="go" aria-label="Reproducir o pausar"><svg viewBox="0 0 24 24"><path class="pp" d=""/></svg></button>
+<button id="next" aria-label="Siguiente"><svg viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM4 5v14l11-7z"/></svg></button></div>
+<button id="mute">Silenciar</button></div>
+<div id="mb"></div>
+</section>
+</main></div>
+
+<style>
+#ov{position:fixed;inset:0;background:rgba(8,7,6,.8);display:none;place-items:center;padding:16px;z-index:10}#ov.on{display:grid}
+#hoja{background:var(--pa);border:1.5px solid var(--li);border-radius:20px;padding:28px;width:min(100%,720px);max-height:94vh;overflow:auto;display:grid;gap:16px}
+#hoja h2{font-size:32px}#hoja .big{font-weight:300;font-size:clamp(64px,12vw,120px);line-height:1;color:var(--co)}#hoja label{display:grid;gap:6px;font-size:16px}
+.row{display:flex;gap:12px;flex-wrap:wrap;align-items:center}.row>.x{flex:1 1 130px}
+.li{display:flex;gap:10px}.li button:first-child{flex:1;text-align:left;font-size:18px}
+#cam{position:relative;border-radius:18px;overflow:hidden;background:#000;aspect-ratio:4/3;max-height:56vh;margin:auto;width:100%}#cam video{width:100%;height:100%;object-fit:contain}
+#toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:var(--tx);color:#191816;border-radius:40px;padding:12px 24px;font-weight:500;z-index:20;max-width:90vw}#toast[hidden]{display:none}
+</style>
+<div id="ov"><div id="hoja" role="dialog" aria-modal="true"></div></div><div id="toast" role="status" hidden></div>
+<script src="privado.js"></script><script src="qrcode.js"></script><script src="app.js"></script></body></html>
