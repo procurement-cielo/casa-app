@@ -23,7 +23,9 @@ try:
     # diario
     g.evaluate("st.mode='31'"); w(37000); ok('diario anota a los 30 s',any(x['c']=='Tema' for x in LS('casa1d')['diario'])); g.mouse.click(640,30); g.click('#n-musica'); g.click('#m-dia'); ok('diario del mes','Tema' in t('#hoja')); g.click('#g-p'); g.click('#g-n'); g.click('#no')
     # clima
-    g.click('#n-set'); g.fill('#s-l','San José, Costa Rica'); g.click('#no'); w(400); g.click('#n-cuadro'); ok('clima',t('#clima').startswith('24°') and 'la 1 p.\u00a0m.' in t('#clima')); ok('ciudad correcta','latitude=9.9' in g.evaluate("LOG.filter(x=>String(x).includes('forecast?')).at(-1)"))
+    g.click('#n-cuadro'); ok('clima sin configurar',t('#clima').startswith('24°') and any('latitude=9.93&longitude=-84.09' in str(x) for x in g.evaluate('LOG')))
+    g.click('#n-set'); g.fill('#s-l','sabana sur'); g.mouse.click(5,5); w(300); ok('guarda al tocar afuera',LS('casa1')['lugar']['n']=='Sabana Sur')
+    g.click('#n-set'); g.fill('#s-l','Liberia, Costa Rica'); g.click('#no'); w(400); g.click('#n-cuadro'); ok('clima',t('#clima').startswith('24°') and 'la 1 p.\u00a0m.' in t('#clima')); ok('ciudad correcta','latitude=9.9' in g.evaluate("LOG.filter(x=>String(x).includes('forecast?')).at(-1)"))
     # notas
     g.click('#n-casa'); g.click('#c-esc'); g.fill('#o-t','<i>hola</i>'); g.click('[data-w="0"]'); ok('nota en el cuadro','<i>hola</i>' in t('#nota')); g.click('#n-casa'); g.click('#c-dib'); l=g.locator('#lienzo').bounding_box(); g.mouse.move(l['x']+50,l['y']+50); g.mouse.down(); g.mouse.move(l['x']+200,l['y']+120,steps=8); g.mouse.up(); g.click('[data-w="0"]'); g.click('#n-casa'); ok('dibujo',g.locator('#cnot img').count()==1); g.click('[data-q]'); ok('quitar',g.locator('.nt').count()==1)
     # visitas

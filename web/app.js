@@ -524,18 +524,26 @@ function diario(m) {
 let clima = null, climaT = 0;
 const CIELO = c => c === 0 ? 'despejado' : c <= 2 ? 'algo nublado' : c === 3 ? 'nublado' : c <= 48 ? 'con neblina' : c <= 57 ? 'con llovizna' : c <= 67 ? 'con lluvia' : c <= 77 ? 'con nieve' : c <= 82 ? 'con aguaceros' : c <= 86 ? 'con nieve' : 'con tormenta';
 function rClima() {
-  const c = clima; $('clima').hidden = !c; if (!c) return; const llueve = c.code >= 51, hs = c.horas.find(h => h.p >= 55), h12 = h => `${h % 12 || 12} ${h < 12 ? 'a.\u00a0m.' : 'p.\u00a0m.'}`;
-  $('clima').innerHTML = `<b class="num">${Math.round(c.t)}°</b>${esc(CIELO(c.code)[0].toUpperCase() + CIELO(c.code).slice(1))}<span>${llueve ? '' : hs ? `Lluvia hacia ${hs.h % 12 === 1 ? 'la' : 'las'} ${h12(hs.h)}` : 'Sin lluvia a la vista'}</span>`;
+  const c = clima; $('clima').hidden = !c; if (!c) return; const llueve = cuantaLluvia() > 0, hs = c.horas.find(h => h.p >= 55), h12 = h => `${h % 12 || 12} ${h < 12 ? 'a.\u00a0m.' : 'p.\u00a0m.'}`;
+  $('clima').innerHTML = `<b class="num">${Math.round(c.t)}°</b>${llueve ? 'Está lloviendo' : esc(CIELO(c.code)[0].toUpperCase() + CIELO(c.code).slice(1))}<span>${llueve ? '' : hs ? `Lluvia hacia ${hs.h % 12 === 1 ? 'la' : 'las'} ${h12(hs.h)}` : 'Sin lluvia a la vista'}</span>`;
 }
+// Sin configurar nada, el clima es el de San José. Los barrios van aquí porque el buscador solo conoce ciudades.
+const SITIOS = { 'San José': [9.93, -84.09], 'Sabana Sur': [9.93, -84.1], 'Sabana Norte': [9.94, -84.1], 'Rohrmoser': [9.94, -84.12], 'Pavas': [9.95, -84.13], 'Escazú': [9.92, -84.14], 'Santa Ana': [9.93, -84.18], 'San Pedro': [9.93, -84.05], 'Curridabat': [9.92, -84.03], 'Zapote': [9.92, -84.06], 'Moravia': [9.96, -84.05], 'Tibás': [9.96, -84.08], 'Guadalupe': [9.95, -84.06], 'Desamparados': [9.9, -84.07], 'Heredia': [10, -84.12], 'Alajuela': [10.02, -84.21], 'Cartago': [9.86, -83.92] };
+const sitio = n => { const k = Object.keys(SITIOS).find(x => llano(x) === llano(n.split(',')[0])); return k && { n: k, la: SITIOS[k][0], lo: SITIOS[k][1] }; };
+if (!S.lugar && !S.sinClima) S.lugar = sitio('San José');
+let climaE = '';
+/** 0 si no llueve; si no, qué tan fuerte. Con datos viejos no inventa lluvia. */
+const cuantaLluvia = () => { const c = clima; if (!c || Date.now() - c.en > 45 * 60000 && !demo) return 0; const k = c.code; return k >= 95 || k === 65 || k === 82 ? 1.6 : k === 63 || k === 81 ? 1.1 : k === 61 || k === 80 || k === 66 || k === 67 ? .8 : k >= 51 && k <= 57 ? .45 : c.pr > .1 ? .6 : 0; };
 async function traeClima() {
   if (!S.lugar || demo) return; climaT = Date.now();
   try {
-    const d = await (await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${+S.lugar.la}&longitude=${+S.lugar.lo}&current=temperature_2m,weather_code&hourly=precipitation_probability&forecast_hours=10&timezone=auto`)).json();
-    clima = { t: d.current.temperature_2m, code: d.current.weather_code, horas: d.hourly.time.map((x, i) => ({ h: +x.slice(11, 13), p: d.hourly.precipitation_probability[i] || 0 })), en: Date.now() }; rClima();
-  } catch (e) { if (clima && Date.now() - clima.en > 3 * 36e5) { clima = null; rClima(); } }
+    const d = await (await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${+S.lugar.la}&longitude=${+S.lugar.lo}&current=temperature_2m,weather_code,precipitation&hourly=precipitation_probability&forecast_hours=10&timezone=auto`)).json();
+    clima = { t: d.current.temperature_2m, code: d.current.weather_code, pr: +d.current.precipitation || 0, horas: d.hourly.time.map((x, i) => ({ h: +x.slice(11, 13), p: d.hourly.precipitation_probability[i] || 0 })), en: Date.now() }; climaE = ''; rClima();
+  } catch (e) { climaE = 'El servicio del clima no respondió.'; if (clima && Date.now() - clima.en > 3 * 36e5) { clima = null; rClima(); } }
 }
 async function ponLugar(n) {
-  if (!n) { S.lugar = null; clima = null; save(); return rClima(); } if (demo) return;
+  if (!n) { S.lugar = null; S.sinClima = true; clima = null; save(); return rClima(); } if (demo) return; S.sinClima = false;
+  const c = sitio(n); if (c) { S.lugar = c; save(); toast(`Clima de ${c.n}.`); return traeClima(); }
   try { const bus = async q => (await (await fetch('https://geocoding-api.open-meteo.com/v1/search?count=5&language=es&name=' + encodeURIComponent(q))).json()).results || []; const [a, pa] = n.split(',').map(x => x.trim()), R = await bus(a), x = (pa && R.find(r => llano(r.country).includes(llano(pa)) || llano(r.admin1).includes(llano(pa)))) || R.find(r => r.country_code === 'CR') || R[0]; if (!x) throw 0; S.lugar = { n: x.name, la: x.latitude, lo: x.longitude }; save(); toast(`Clima de ${x.name}, ${x.admin1 || x.country}.`); traeClima(); } catch (e) { toast('No encontré esa ciudad. Revisen el nombre o el internet.'); }
 }
 
@@ -623,7 +631,7 @@ function visitas(on) {
 
 /* ---------- Latido de estas funciones y datos de ejemplo ---------- */
 function cadaSegundo(n) {
-  const ya = S.timers.filter(t => t.fin <= Date.now()); if (ya.length) suenaTem(ya); if (S.timers.length || n % 20 === 0) rTem(); anota(); if (S.lugar && Date.now() - climaT > (clima ? 30 : 5) * 60000) traeClima();
+  const ya = S.timers.filter(t => t.fin <= Date.now()); if (ya.length) suenaTem(ya); if (S.timers.length || n % 20 === 0) rTem(); anota(); if (S.lugar && Date.now() - climaT > (clima ? 10 : 5) * 60000) traeClima();
 }
 function ejemplos() {
   if (!demo) return; const dia = 864e5, a = Date.now(); S = Object.assign(S, { timers: [{ id: 'e', n: 'Arroz', fin: a + 754000 }], pedidos: ['Canción de ejemplo, Artista'], vis: false }); S.bags[0].gr = S.bags[0].gr == null ? 92 : S.bags[0].gr; W.forEach((v, i) => { if (/^e/.test(v.id)) v.hay = i < 2; });
@@ -648,11 +656,12 @@ function ajustes() {
   hoja(`<h2>Ajustes</h2>${N ? `<label>Dirección del WiiM<input id="s-ip" inputmode="decimal" placeholder="192.168.0.20" value="${esc(S.ip)}"></label><div class="row"><button id="s-b" class="x">Buscar WiiM</button><button id="k1" class="x">Clave de Claude: ${N.hasKey('claude') ? 'puesta' : 'falta'}</button><button id="k2" class="x">Clave de AudD: ${N.hasKey('audd') ? 'puesta' : 'falta'}</button></div>` : '<p>La conexión al WiiM, las claves y el Wi-Fi se ponen en la app de la tablet.</p>'}
   ${N ? `<div class="row"><label class="x">Otra red para el QR<input id="s-w" placeholder="${window.WIFI ? 'Usando el QR que ya tiene la app' : ''}" autocomplete="off" value="${esc(S.wifi ? S.wifi.n : '')}"></label><label class="x">Contraseña de la red<input id="s-p" type="password" autocomplete="off" value="${esc(S.wifi ? S.wifi.p : '')}"></label></div>` : ''}
   <div class="row">${chk('s-s', 'Clic al girar', S.sound)}${!N || N.hasVib() ? `<button id="s-vb" class="x">Vibración: ${(VIB[S.vib] || VIB[2])[0]}</button>` : ''}${N ? chk('s-a', 'Reconocer vinilos solo', S.autoId) : ''}${N && N.oye ? chk('s-r', 'Líneas al ritmo', S.ritmo) : ''}<button id="s-i" class="x">Volver al cuadro: ${S.idle} min</button></div>
-  <div class="row"><label class="x">Ciudad para el clima<input id="s-l" maxlength="60" placeholder="Ej.: Escazú" value="${esc(S.lugar ? S.lugar.n : '')}"></label><label class="x">Lo que no comemos (para las recetas)<input id="s-no" maxlength="120" value="${esc(S.no)}"></label></div>
+  <div class="row"><label class="x">Lugar para el clima${climaE ? ' (' + climaE + ')' : ''}<input id="s-l" maxlength="60" placeholder="Ej.: Escazú" value="${esc(S.lugar ? S.lugar.n : '')}"></label><label class="x">Lo que no comemos (para las recetas)<input id="s-no" maxlength="120" value="${esc(S.no)}"></label></div>
   ${N ? `<p>${N.hasVib() ? 'Esta tablet tiene motor de vibración.' : 'Esta tablet no tiene motor de vibración: el clic lo reemplaza.'}</p>` : ''}${N && N.version ? `<button id="s-v">Versión ${N.version()}. Buscar actualización</button>` : ''}<button id="no" class="go">Listo</button>`);
   if ($('s-v')) $('s-v').onclick = async () => { leer(); toast('Buscando…'); try { toast(await call('actualizar')); } catch (e) { toast(e.message); } };
   const leer = () => { if ($('s-ip')) { const x = $('s-ip').value.trim().replace(',', '.'); if (x !== S.ip) { S.ip = x; fail = 0; poll.p = 0; poll(); } S.wifi = { n: $('s-w').value.trim(), p: $('s-p').value }; rWifi(); } S.no = $('s-no').value.trim(); const lu = $('s-l').value.trim(); if (lu !== (S.lugar ? S.lugar.n : '')) ponLugar(lu); save(); };
   if (N) { $('s-b').onclick = () => { leer(); buscar(); }; $('k1').onclick = () => { leer(); N.setKey('claude'); }; $('k2').onclick = () => { leer(); N.setKey('audd'); }; $('s-a').onclick = () => { S.autoId = !S.autoId; leer(); ajustes(); }; }
+  $('hoja').querySelectorAll('input').forEach(i => i.onchange = leer);      // se guarda al salir de cada campo, no solo con Listo
   if ($('s-r')) $('s-r').onclick = () => { S.ritmo = !S.ritmo; oido.falla = false; tick(1); leer(); atiende(); ajustes(); };
   if ($('s-vb')) $('s-vb').onclick = () => { S.vib = ((S.vib == null ? 2 : S.vib) + 1) % VIB.length; tick(1); leer(); ajustes(); };
   $('s-s').onclick = () => { S.sound = !S.sound; tick(1); leer(); ajustes(); }; $('s-i').onclick = () => { S.idle = { 1: 3, 3: 5, 5: 10, 10: 1 }[S.idle] || 3; tick(); leer(); ajustes(); };
@@ -715,7 +724,7 @@ function pinta(t) {
   const w = cv.clientWidth; if (!w) return; const k = Math.min(2, devicePixelRatio || 1), W = Math.round(w * k); if (cv.width !== W) cv.width = cv.height = W;
   const R = W / 2, P = (r, a) => [R + R * r * Math.sin(a), R - R * r * Math.cos(a)], TAU = Math.PI * 2; if (quieto) t = 9;
   cx.clearRect(0, 0, W, W); cx.lineCap = 'round';
-  const ln = (a, r1, r2, col, al, lw) => { const p = P(r1, a), q = P(r2, a); cx.globalAlpha = al; cx.strokeStyle = col; cx.lineWidth = lw * k; cx.beginPath(); cx.moveTo(p[0], p[1]); cx.lineTo(q[0], q[1]); cx.stroke(); };
+  const ln = (a, r1, r2, col, al, lw) => { if (r1 >= .45) r2 = Math.max(r1, r2 + rayo[idxR(a)]); const p = P(r1, a), q = P(r2, a); cx.globalAlpha = al; cx.strokeStyle = col; cx.lineWidth = lw * k; cx.beginPath(); cx.moveTo(p[0], p[1]); cx.lineTo(q[0], q[1]); cx.stroke(); };
   const arc = (r, a0, a1, col, al, lw) => { cx.globalAlpha = al; cx.strokeStyle = col; cx.lineWidth = lw * k; cx.beginPath(); cx.arc(R, R, R * r, a0 - TAU / 4, a1 - TAU / 4); cx.stroke(); };
   const dot = (r, a, s, col, al = 1) => { const p = P(r, a); cx.globalAlpha = al; cx.fillStyle = col; cx.beginPath(); cx.arc(p[0], p[1], s * k, 0, TAU); cx.fill(); };
   const TX = '#f3ead7', AU = '#d4ac62', CO = '#cf7f45', SP = AU, VI = AU, v = vinilo();
@@ -756,13 +765,40 @@ function pinta(t) {
   if (tocando && B) { arc(.94, 0, TAU, TX, .16, 7); if (brewN >= 0) arc(.94, 0, TAU * brewN, CO, 1, 7); else arc(.94, t * .8, t * .8 + 1, CO, 1, 7); const e = brewN >= 0 ? TAU * brewN : t * .8 + 1; dot(.94, e, 9, CO); }
   cx.globalAlpha = 1;
 }
-function anima(ms) { requestAnimationFrame(anima); if (act !== 'cuadro') return; const gap = tocando || B ? (quieto ? 1000 : oido.on ? 30 : 45) : quieto ? 1000 : 100; if (ms - lastD < gap) return; lastD = ms; pinta(ms / 1000); }
+/* ---------- Lluvia sobre el reloj: salpica en las puntas, hace vibrar los rayos y resbala por el aro ---------- */
+const lv = $('lluvia'), lx = lv.getContext('2d'), rayo = new Float32Array(180), rayoV = new Float32Array(180); let gotas = [], chispas = [], hilos = [], lluT = 0, geo = null, geoT = 0, lluF = 0;
+const TAU2 = Math.PI * 2, idxR = a => ((Math.round(a / TAU2 * 180) % 180) + 180) % 180;
+const aroR = () => B ? (tocando ? .97 : .57) : tocando ? (vinilo() ? .79 : .52) : .445;       // por dónde resbalan
+const contorno = a => { if (B) return tocando ? .97 : .72; if (tocando) return vinilo() ? .79 : .6; const s = TAU2 / 12, d = Math.abs(((a % s) + s) % s - s / 2); return d > s / 2 - .03 ? .92 : .5 + .2 * Math.pow(Math.abs(Math.cos(a * 6)), 3); };
+function golpea(a, f) { const c = idxR(a); for (let d = -5; d <= 5; d++) rayoV[(c + d + 180) % 180] -= f * Math.exp(-d * d / 6); }
+function llueve(ms) {
+  const q = quieto ? 0 : cuantaLluvia(), vivo = q > 0 || gotas.length || hilos.length || chispas.length; lv.classList.toggle('on', q > 0); if (!vivo) { rayo.fill(0); rayoV.fill(0); return false; }
+  const dt = Math.min(.05, (ms - lluT) / 1000 || .03); lluT = ms; const w = lv.clientWidth, h = lv.clientHeight, k = Math.min(1.5, devicePixelRatio || 1); if (!w) return true; if (lv.width !== Math.round(w * k)) { lv.width = Math.round(w * k); lv.height = Math.round(h * k); }
+  if (!geo || ms - geoT > 1000) { const a = $('aro').getBoundingClientRect(), b = lv.getBoundingClientRect(); geoT = ms; geo = { x: a.left - b.left + a.width / 2, y: a.top - b.top + a.height / 2, R: a.width / 2 }; }
+  const { x: X, y: Y, R } = geo, nuevas = q * w / 1280 * 75 * dt; lluF += nuevas; while (lluF >= 1) { lluF--; const z = .55 + Math.random() * .45; gotas.push({ x: Math.random() * (w + 60) - 10, y: -20 - Math.random() * 60, v: 520 * z + q * 90, z, f: Math.random() < .35 }); }   // f: caen detrás, dan profundidad
+  lx.setTransform(k, 0, 0, k, 0, 0); lx.clearRect(0, 0, w, h); lx.lineCap = 'round';
+  gotas = gotas.filter(g => {
+    g.v += (g.libre ? 700 : 60) * dt; g.y += g.v * dt; g.x -= g.libre ? 0 : g.v * .05 * dt;
+    if (!g.f && !g.libre) { const dx = (g.x - X) / R, dy = (g.y - Y) / R, rr = Math.hypot(dx, dy); if (rr < 1) { const a = Math.atan2(dx, -dy), e = contorno(a); if (rr < e) {
+      if (rr > e - .16) { golpea(a, .55 + g.z * .5); for (let i = 0; i < 3; i++) chispas.push({ x: g.x, y: g.y, vx: dx * 70 + (Math.random() - .5) * 120, vy: -60 - Math.random() * 90, t: 0 }); if (hilos.length < 26 && Math.random() < .4) hilos.push({ a, r: e, w: 0 }); }
+      return false; } } }
+    const l = g.libre ? 5 : 9 + 13 * g.z; lx.globalAlpha = g.f ? .16 : g.libre ? .9 : .28 + .32 * g.z; lx.strokeStyle = g.f ? '#a4977f' : '#e9d9b4'; lx.lineWidth = g.libre ? 2.4 : g.f ? .9 : 1.3; lx.beginPath(); lx.moveTo(g.x, g.y); lx.lineTo(g.x + (g.libre ? 0 : l * .05), g.y - l); lx.stroke(); return g.y < h + 20;
+  });
+  chispas = chispas.filter(c => { c.t += dt; c.vy += 520 * dt; c.x += c.vx * dt; c.y += c.vy * dt; lx.globalAlpha = Math.max(0, .8 - c.t * 2.2); lx.fillStyle = '#ecd08e'; lx.beginPath(); lx.arc(c.x, c.y, 1.3, 0, TAU2); lx.fill(); return c.t < .36; });
+  hilos = hilos.filter(s => {
+    const m = aroR(); if (s.r > m + .004) s.r = Math.max(m, s.r - .55 * dt); else { s.r = m; s.w += 2.6 * Math.sin(s.a || .02) * dt; s.w *= 1 - .55 * dt; if (Math.abs(s.w) < .05) s.w = s.a < 0 ? -.05 : .05; s.a += s.w * dt; }
+    const x = X + R * s.r * Math.sin(s.a), y = Y - R * s.r * Math.cos(s.a); lx.globalAlpha = .95; lx.strokeStyle = '#f3ead7'; lx.lineWidth = 2.6; lx.beginPath(); if (s.r > m) { lx.moveTo(x, y); lx.lineTo(X + R * (s.r + .025) * Math.sin(s.a), Y - R * (s.r + .025) * Math.cos(s.a)); } else for (let i = 0; i <= 5; i++) { const b = s.a - Math.sign(s.w) * i * .014; lx[i ? 'lineTo' : 'moveTo'](X + R * s.r * Math.sin(b), Y - R * s.r * Math.cos(b)); } lx.stroke();
+    if (Math.abs(s.a) > 2.75 + (s.r > m ? 9 : 0)) { gotas.push({ x, y: y + 3, v: 20, z: 1, libre: true }); return false; } return true;
+  });
+  for (let i = 0; i < 180; i++) { rayoV[i] += (-260 * rayo[i] - 9 * rayoV[i]) * dt; rayo[i] = clamp(rayo[i] + rayoV[i] * dt, -.07, .07); } lx.globalAlpha = 1; return true;
+}
+function anima(ms) { requestAnimationFrame(anima); if (act !== 'cuadro') return; if (ms - lluT > 30 && (cuantaLluvia() || gotas.length || hilos.length)) { if (llueve(ms)) { lastD = ms; return pinta(ms / 1000); } } const gap = tocando || B ? (quieto ? 1000 : oido.on ? 30 : 45) : quieto ? 1000 : 100; if (ms - lastD < gap) return; lastD = ms; pinta(ms / 1000); }
 
 /* ---------- Escenarios (solo en la demostración web) ---------- */
 let forzarNoche = false;
-const ESC = [['Reposo'], ['Spotify', 's'], ['Vinilo', 'v'], ['Solo café', 'c'], ['Café y Spotify', 'cs'], ['Café y vinilo', 'cv'], ['Noche', 'n'], ['Receta', 'cafe'], ['Control de música', 'smusica'], ['Vinilo sin reconocer', 'xv'], ['Vinos', 'vinos'], ['Cocina', 'cocina'], ['Notitas', 'casa'], ['Discos', 'discos'], ['Diario', 'diario'], ['Visitas', 'visitas']];
+const ESC = [['Reposo'], ['Spotify', 's'], ['Vinilo', 'v'], ['Solo café', 'c'], ['Café y Spotify', 'cs'], ['Café y vinilo', 'cv'], ['Noche', 'n'], ['Receta', 'cafe'], ['Control de música', 'smusica'], ['Vinilo sin reconocer', 'xv'], ['Vinos', 'vinos'], ['Cocina', 'cocina'], ['Notitas', 'casa'], ['Lluvia', 'll'], ['Lluvia y música', 'sll'], ['Discos', 'discos'], ['Diario', 'diario'], ['Visitas', 'visitas']];
 function escena(i) {
-  const k = ESC[i][1] || '', sp = /^c?s/.test(k), vi = /^(c|x)?v/.test(k), cafe = /^c(s|v)?$/.test(k); forzarNoche = k === 'n';
+  const k = ESC[i][1] || '', sp = /^c?s/.test(k), vi = /^(c|x)?v/.test(k), cafe = /^c(s|v)?$/.test(k); forzarNoche = k === 'n'; if (clima) { clima.code = /ll$/.test(k) ? 63 : 2; rClima(); }
   Object.assign(M, { on: true, st: sp || vi ? 'play' : 'pause', mode: vi ? 40 : 31, title: 'Canción de ejemplo', artist: 'Artista de ejemplo', album: '', art: ART1, pos: 82000, len: 214000, vol: 34 });
   V = vi && k !== 'xv' ? { title: 'Canción tres', album: 'Disco de ejemplo', artist: 'Artista de ejemplo', art: ART2, p: 96, at: Date.now(), len: 228, i: 2, lista: [205, 251, 228, 190, 262, 214, 240, 199, 233, 275].map((len, i) => ({ t: 'Canción ' + ['uno', 'dos', 'tres', 'cuatro', 'cinco', 'seis', 'siete', 'ocho', 'nueve', 'diez'][i], a: 'Artista de ejemplo', len })) } : null; listening = k === 'xv';
   B = cafe ? { t: Date.now() - 151000, est: 240, k: 'x', oz: 18, g: 34.6, name: '' } : null;
