@@ -18,7 +18,7 @@ const STY = [['classic', 'Classic'], ['rich', 'Rich'], ['ice', 'Over Ice']];
 const ML = 29.5735;
 
 const base = {
-  size: 4, style: 'classic', bag: 'b1', pend: null, log: [], ip: '', timers: [], lugar: null, no: '', pedidos: [], vis: false, cel: null, sound: true, autoId: true, ritmo: true, vib: 2, idle: 3,
+  size: 4, style: 'classic', bag: 'b1', pend: null, log: [], ip: '', timers: [], lugar: null, no: '', pedidos: [], vis: false, cel: null, sound: true, autoId: true, ritmo: true, oreja: true, vib: 2, idle: 3,
   rates: { 24: 34.6 / 22 },                 // medido el 23 dic 2026: 22 s = 34,6 g
   bags: [
     { id: 'b1', name: 'La Cumbre Tarrazú', info: 'Red honey, Finca La Esmeralda', roast: 'medio', ground: false, ratio: 15.4, grind: 24 },
@@ -112,6 +112,33 @@ const hoja = (h, ancha) => { $('hoja').innerHTML = h; $('hoja').classList.toggle
 const cerrar = () => { $('ov').classList.remove('on'); $('hoja').innerHTML = ''; if (onClose) { const f = onClose; onClose = null; f(); } };
 $('ov').onclick = e => { if (e.target === $('ov')) cerrar(); };
 
+let prep = null;                                  // lo último que se pesó, por si la máquina arranca sola
+function empiezaCafe(gramos, solo) {
+  const b = receta().b, antes = b.gr; if (b.gr != null) b.gr = Math.max(0, Math.round((b.gr - gramos) * 10) / 10);
+  S.pend = { t: Date.now(), bag: b.id, oz: oz(), style: S.style, g: gramos, grind: b.ground ? null : b.grind, ratio: b.ratio }; B = S.brew = { t: Date.now(), k: S.size + S.style, oz: oz(), g: gramos, name: b.name, bag: b.id, solo, antes };
+  prep = null; save(); cerrar(); rCafe(); reloj(); suena(tocando); ir('cuadro'); notasDe(b); if (!solo) aprendePip('ini', 25000);
+}
+function cancelaCafe() { const b = S.bags.find(x => x.id === B.bag); if (b && B.antes != null) b.gr = B.antes; S.pend = null; B = S.brew = null; save(); rCafe(); reloj(); suena(tocando); toast('Listo, no lo cuento.'); }
+/* Cuánto tarda: promedio de los últimos cinco de ese tamaño. Si nunca se hizo, se calcula con los otros del mismo estilo */
+function anotaDur(k, s, solo) { const H = S.durH || (S.durH = {}), l = H[k] || (H[k] = durs()[k] ? [[durs()[k], 0]] : []); if (!solo && l.some(x => x[1])) return; l.push([Math.round(s), solo ? 1 : 0]); if (solo) H[k] = l.filter(x => x[1]); H[k] = H[k].slice(-5); durs()[k] = Math.round(H[k].reduce((a, x) => a + x[0], 0) / H[k].length); }
+function estima(b) { if (b.est) return { s: b.est }; const d = durs()[b.k]; if (d) return { s: d }; const e = b.k.slice(1), P = Object.keys(durs()).filter(k => k.slice(1) === e && durs()[k]).map(k => [e === 'rich' ? SIZES[k[0]].r : SIZES[k[0]].c, durs()[k]]); if (!P.length) return null; P.sort((x, y) => Math.abs(x[0] - b.oz) - Math.abs(y[0] - b.oz)); return { s: Math.round(P[0][1] * (.25 + .75 * b.oz / P[0][0])), mas: true }; }
+function terminaCafe(solo) {
+  const c = B; if (!c) return; if (!demo) { const s = (Date.now() - c.t) / 1000; if (s > 45 && s < 1500) anotaDur(c.k, s, solo); } B = S.brew = null; save(); rCafe(); reloj(); suena(tocando); anunciaCafe(c); if (S.pend) { S.pend.av = Date.now() + 6 * 60000; save(); } if (!solo) aprendePip('fin', 60000);
+}
+/* Aromas y notas: primero lo que dice la bolsa; si no, lo que suele tener un café así */
+const PROC = [[/natural/i, ['frutos rojos', 'dulce', 'vino']], [/honey|miel/i, ['miel', 'panela', 'fruta madura']], [/lavado|washed/i, ['cítricos', 'caramelo', 'final limpio']]], TUE = { claro: ['floral', 'fruta fresca', 'acidez viva'], medio: ['caramelo', 'chocolate con leche', 'nuez'], oscuro: ['cacao', 'tostado', 'cuerpo intenso'] };
+const notasYa = b => { if (!b) return null; const l = String(b.notas || '').split(/[,;]/).map(x => x.trim()).filter(Boolean).slice(0, 6); if (l.length) return { l, de: 'La bolsa dice' }; if (b.nIA && b.nIA.l && b.nIA.l.length) return { l: b.nIA.l, de: 'Suele tener', f: b.nIA.f }; const p = PROC.find(x => x[0].test(b.info + ' ' + b.name)); return { l: [...new Set([...(p ? p[1] : []), ...TUE[b.roast] || []])].slice(0, 4), de: 'Suele tener' }; };
+async function notasDe(b) {
+  if (demo || b.notas || b.nIA || !N.hasKey('claude')) return;
+  try { const d = await claude(`Café: ${b.name}. ${b.info}. Tueste ${b.roast}. Respondé solo JSON {"notas":["3 a 5 notas de aroma y sabor típicas, de 1 a 3 palabras, en español"],"frase":"una frase de máximo 16 palabras, en español de Costa Rica, sobre qué buscar al probarlo"}. Es lo que suele tener un café de ese origen, proceso y tueste; no afirmés que lo dice la bolsa.`); if (Array.isArray(d.notas)) { b.nIA = { l: d.notas.map(x => String(x).slice(0, 28)).slice(0, 5), f: String(d.frase || '').slice(0, 140) }; save(); } } catch (e) { }
+}
+let anT = 0;
+function anunciaCafe(c) {
+  const b = S.bags.find(x => x.id === c.bag) || bag(), n = notasYa(b) || { l: [], de: '' }, cierra = () => { clearTimeout(anT); $('listo').classList.remove('on'); }; ult = Date.now(); vibra(1); brillo();
+  $('listo').innerHTML = `<div><svg viewBox="0 0 200 200" aria-hidden="true"><g class="ry">${Array.from({ length: 72 }, (_, i) => `<line x1="100" y1="${i % 6 ? 22 : 8}" x2="100" y2="31" transform="rotate(${i * 5} 100 100)" style="animation-delay:${i * 14}ms"/>`).join('')}</g><g class="va"><path d="M84 84q-7-9 0-18t0-18"/><path d="M100 84q-7-9 0-18t0-18"/><path d="M116 84q-7-9 0-18t0-18"/></g><path class="tz" d="M68 96h60v24a24 24 0 0 1-24 24h-12a24 24 0 0 1-24-24zM128 103h7a11 11 0 0 1 0 22h-8"/></svg></div>
+  <div class="tx"><p>El café está listo</p><h2>${esc(b.name)}</h2><p class="gr">${esc([b.info, c.oz + ' oz con ' + fmt(c.g) + ' g'].filter(Boolean).join('. '))}</p>${n.l.length ? `<p class="de">${n.de}</p><ul>${n.l.map((x, i) => `<li style="animation-delay:${900 + i * 160}ms">${esc(x)}</li>`).join('')}</ul>` : ''}${n.f ? `<p class="fr">${esc(n.f)}</p>` : ''}<div class="row"><button id="li-s" class="go x">A disfrutarlo</button><button id="li-c" class="x">¿Cómo quedó?</button></div></div>`;
+  $('listo').classList.add('on'); $('li-s').onclick = () => { tick(1); cierra(); }; $('li-c').onclick = () => { tick(1); cierra(); if (S.pend) calificar(); }; clearTimeout(anT); anT = setTimeout(cierra, 240000);
+}
 function preparar(paso = 1, gramos) {
   const r = receta(), b = r.b; if (gramos == null) gramos = Math.round(r.g * 10) / 10;
   if (paso === 1) {
@@ -119,56 +146,59 @@ function preparar(paso = 1, gramos) {
     <p>${b.ground ? 'Poné el recipiente en la balanza, tara, y serví.' : `Molino en ${b.grind}. Recipiente en la balanza, tara, y a moler hasta ${fmt(r.g)} g.`}</p>
     ${b.ground ? '' : `<p>¿Cuánto marcó la balanza?</p><div class="row"><button id="me">−</button><b id="gv" class="num" style="font-size:36px;min-width:130px;text-align:center"></b><button id="ma">+</button></div>`}
     <div class="row"><button id="no" class="x">Cancelar</button><button id="si" class="go x">Listo</button></div>`);
+    if (!b.ground) { mol.t = 0; mol.alto = 0; $('hoja').querySelector('.big').insertAdjacentHTML('afterend', '<p id="mo-l" style="color:var(--co);font-size:20px;min-height:1.4em"></p>'); mol.meta = r.sec; }
     if (!b.ground) { const sh = () => $('gv').textContent = fmt(gramos) + ' g'; sh(); const mv = d => () => { gramos = Math.max(1, Math.round((gramos + d) * 10) / 10); tick(); sh(); }; $('me').onclick = mv(-.1); $('ma').onclick = mv(.1); }
     $('no').onclick = cerrar;
-    $('si').onclick = () => { tick(1); if (!b.ground && Math.abs(gramos - r.g) > .25) { S.rates[b.grind] = gramos / r.sec; save(); } preparar(2, gramos); };
+    $('si').onclick = () => { tick(1); const ms = mol.t / 1000; if (!b.ground && ms > 5 && ms < 90) { S.rates[b.grind] = gramos / ms; if (mol.perf) S.molino = mol.perf; save(); } else if (!b.ground && Math.abs(gramos - r.g) > .25) { S.rates[b.grind] = gramos / r.sec; save(); } preparar(2, gramos); };
   } else {
     hoja(`<h2>Ahora la Ninja</h2><p style="font-size:20px">Filtro #4, café en la canasta y agua suficiente en el tanque.</p>
     <div class="row"><div class="x"><p>Estilo</p><b class="num" style="font-size:34px">${STY.find(s => s[0] === S.style)[1]}</b></div><div class="x"><p>Dial</p><b class="num" style="font-size:34px;color:var(--mi)">${oz()} oz</b><p>${esc(r.z.m)}</p></div><div class="x"><p>Antigoteo</p><b class="num" style="font-size:34px">open</b></div></div>
     <p>Presioná START BREW en la máquina.</p><div class="row"><button id="no" class="x">Atrás</button><button id="si" class="go x">Ya está chorreando</button></div>`);
     $('no').onclick = () => preparar(1, gramos);
-    $('si').onclick = () => { tick(1); if (b.gr != null) b.gr = Math.max(0, Math.round((b.gr - gramos) * 10) / 10); S.pend = { t: Date.now(), bag: b.id, oz: oz(), style: S.style, g: gramos, grind: b.ground ? null : b.grind, ratio: b.ratio }; B = S.brew = { t: Date.now(), k: S.size + S.style, oz: oz(), g: gramos, name: b.name }; save(); cerrar(); rCafe(); reloj(); suena(tocando); ir('cuadro'); };
+    prep = { g: gramos, t: Date.now() }; $('si').onclick = () => { tick(1); empiezaCafe(gramos, false); };
   }
 }
+const EJES = [['acido', 'Acidez', 'Poca', 'Mucha'], ['amargo', 'Amargor', 'Poco', 'Mucho'], ['cuerpo', 'Cuerpo', 'Aguado', 'Muy fuerte'], ['dulce', 'Dulzor', 'Poco', 'Mucho']];
 function calificar() {
-  const p = S.pend; if (!p) return; const b = S.bags.find(x => x.id === p.bag);
-  hoja(`<h2>¿Cómo quedó el café?</h2><p>${esc(b ? b.name : 'Café')}, ${p.oz} oz con ${fmt(p.g)} g${p.grind ? ', molienda ' + p.grind : ''}.</p>
-  <div class="row">${['En su punto', 'Amargo', 'Ácido', 'Aguado', 'Muy fuerte'].map((x, i) => `<button class="x ${i ? '' : 'go'}" data-r="${x}" style="min-height:76px">${x}</button>`).join('')}</div><button id="no">Después</button>`);
-  $('no').onclick = cerrar;
-  $('hoja').querySelectorAll('[data-r]').forEach(x => x.onclick = () => {
-    const q = x.dataset.r; let m = 'Guardado. Repetimos esta receta.'; tick(1);
-    if (b) {
-      const mo = d => { b.grind = clamp(b.grind + d, 16, 32); }, ra = d => { b.ratio = +clamp(b.ratio + d, 14, 18).toFixed(1); };
-      if (q === 'Amargo') { b.ground ? ra(.6) : mo(2); m = b.ground ? 'La próxima lleva un poco menos de café.' : `La próxima, más grueso: molienda ${b.grind}.`; }
-      if (q === 'Ácido') { b.ground ? ra(-.6) : mo(-2); m = b.ground ? 'La próxima lleva un poco más de café.' : `La próxima, más fino: molienda ${b.grind}.`; }
-      if (q === 'Aguado') { ra(-.8); m = 'La próxima lleva más café.'; }
-      if (q === 'Muy fuerte') { ra(.8); m = 'La próxima lleva menos café.'; }
+  const p = S.pend; if (!p) return; const b = S.bags.find(x => x.id === p.bag), n = notasYa(b), v = { acido: 0, amargo: 0, cuerpo: 0, dulce: 0 }, si = new Set(); let est = 0; delete p.av;
+  hoja(`<h2>¿Cómo quedó el café?</h2><p>${esc(b ? b.name : 'Café')}, ${p.oz} oz con ${fmt(p.g)} g${p.grind ? ', molienda ' + p.grind : ''}.</p><div class="est" role="group" aria-label="Calificación">${[1, 2, 3, 4, 5].map(i => `<button data-s="${i}" aria-label="${i} de 5"><svg viewBox="0 0 24 24"><path d="M12 3l2.7 5.8 6.3.8-4.6 4.4 1.2 6.3L12 17.2 6.4 20.3 7.6 14 3 9.6l6.3-.8z"/></svg></button>`).join('')}</div>
+  ${EJES.map(e => `<div class="eje"><b>${e[1]}</b><div class="seg">${[-1, 0, 1].map(k => `<button data-e="${e[0]}" data-v="${k}" aria-pressed="${!k}">${k < 0 ? e[2] : k ? e[3] : 'En su punto'}</button>`).join('')}</div></div>`).join('')}
+  ${n && n.l.length ? `<p>¿Qué notas sentiste?</p><div class="row">${n.l.map((x, i) => `<button data-n="${i}" aria-pressed="false">${esc(x)}</button>`).join('')}</div>` : ''}<div class="row"><button id="no" class="x">Después</button><button id="si" class="go x">Guardar y ajustar</button></div>`);
+  $('no').onclick = cerrar; const H = $('hoja');
+  H.querySelectorAll('[data-s]').forEach(x => x.onclick = () => { est = +x.dataset.s; tick(); H.querySelectorAll('[data-s]').forEach(y => y.classList.toggle('si', +y.dataset.s <= est)); });
+  H.querySelectorAll('[data-e]').forEach(x => x.onclick = () => { v[x.dataset.e] = +x.dataset.v; tick(); H.querySelectorAll(`[data-e=${x.dataset.e}]`).forEach(y => y.setAttribute('aria-pressed', y === x)); });
+  H.querySelectorAll('[data-n]').forEach(x => x.onclick = () => { const k = n.l[x.dataset.n]; si.has(k) ? si.delete(k) : si.add(k); tick(); x.setAttribute('aria-pressed', si.has(k)); });
+  $('si').onclick = () => {
+    tick(1); const m = []; if (b) {
+      const mo = d => { const a = b.grind; b.grind = clamp(b.grind + d, 16, 32); if (a !== b.grind) m.push(`${d > 0 ? 'más grueso' : 'más fino'}: molienda ${b.grind}`); }, ra = d => { const a = b.ratio; b.ratio = +clamp(b.ratio + d, 14, 18).toFixed(1); if (a !== b.ratio) m.push(d > 0 ? 'un poco menos de café' : 'un poco más de café'); };
+      // Ácido: faltó extraer. Amargo: se pasó. Las dos cosas a la vez se corrigen con la cantidad, no con el molino
+      let mu = v.acido > 0 && v.amargo > 0 ? 0 : v.amargo > 0 ? 2 : v.acido > 0 ? -2 : v.dulce < 0 && v.cuerpo <= 0 && v.amargo <= 0 ? -1 : 0, ca = v.cuerpo < 0 ? -.8 : v.cuerpo > 0 ? .8 : 0; if (mu && b.ground) { ca += mu > 0 ? .6 : mu < -1 ? -.6 : 0; mu = 0; } if (mu) mo(mu); if (ca) ra(ca);
     }
-    S.log.unshift(Object.assign({ q }, p)); S.log = S.log.slice(0, 60); S.pend = null; rCafe(); cerrar(); toast(m);
-  });
+    const q = EJES.filter(e => v[e[0]]).map(e => e[1].toLowerCase() + ' ' + (v[e[0]] < 0 ? e[2] : e[3]).toLowerCase()).join(', ') || 'En su punto'; S.log.unshift(Object.assign({ q: q[0].toUpperCase() + q.slice(1), est, v, n: [...si] }, p)); S.log = S.log.slice(0, 60); S.pend = null; rCafe(); cerrar(); toast(m.length ? 'La próxima, ' + m.join(', y ') + '.' : 'Guardado. Repetimos esta receta.');
+  };
 }
 $('empezar').onclick = () => { tick(1); preparar(); }; $('p-rate').onclick = e => { e.stopPropagation(); calificar(); };
 
 function bolsas() {
   hoja(`<h2>Bolsas de café</h2>${S.bags.map(b => `<div class="li"><button data-b="${esc(b.id)}" aria-pressed="${b.id === S.bag}">${esc(b.name)}<br><small>${esc(b.info || 'Sin detalles')}, ${b.ground ? 'molido' : 'en grano'}${b.gr != null ? ', quedan ' + Math.round(b.gr) + ' g' : ''}</small></button><button data-e="${esc(b.id)}">Editar</button></div>`).join('')}
-  ${S.log.length ? `<p>Últimos cafés</p><div>${S.log.slice(0, 6).map(l => `<p style="font-size:15px">${new Date(l.t).toLocaleDateString('es-CR', { day: 'numeric', month: 'short' })}: ${l.oz} oz, ${fmt(l.g)} g${l.grind ? ', molienda ' + l.grind : ''}. ${esc(l.q)}</p>`).join('')}</div>` : ''}
+  ${S.log.length ? `<p>Últimos cafés</p><div>${S.log.slice(0, 6).map(l => `<p style="font-size:15px">${new Date(l.t).toLocaleDateString('es-CR', { day: 'numeric', month: 'short' })}: ${l.oz} oz, ${fmt(l.g)} g${l.grind ? ', molienda ' + l.grind : ''}. ${l.est ? '★'.repeat(l.est) + ' ' : ''}${esc(l.q)}${l.n && l.n.length ? '. Sentimos ' + esc(l.n.join(', ')) : ''}</p>`).join('')}</div>` : ''}
   <div class="row"><button id="no" class="x">Cerrar</button><button id="man" class="x">Agregar a mano</button><button id="fo" class="go x">Con foto</button></div>`);
   $('hoja').querySelectorAll('[data-b]').forEach(x => x.onclick = () => { S.bag = x.dataset.b; tick(1); cerrar(); rCafe(); });
   $('hoja').querySelectorAll('[data-e]').forEach(x => x.onclick = () => editar(S.bags.find(b => b.id === x.dataset.e)));
   $('no').onclick = cerrar; $('man').onclick = () => editar(); $('fo').onclick = fotoBolsa;
 }
-const nueva = d => { const ro = /clar|light/i.test(d.roast || '') ? 'claro' : /osc|dark/i.test(d.roast || '') ? 'oscuro' : 'medio'; return { name: d.name || '', info: d.info || '', roast: ro, ground: !!d.ground, ratio: { claro: 15.4, medio: 15.8, oscuro: 16.6 }[ro], grind: { claro: 22, medio: 24, oscuro: 26 }[ro] }; };
+const nueva = d => { const ro = /clar|light/i.test(d.roast || '') ? 'claro' : /osc|dark/i.test(d.roast || '') ? 'oscuro' : 'medio'; return { name: d.name || '', info: d.info || '', notas: d.notas || '', roast: ro, ground: !!d.ground, ratio: { claro: 15.4, medio: 15.8, oscuro: 16.6 }[ro], grind: { claro: 22, medio: 24, oscuro: 26 }[ro] }; };
 function editar(b) {
   const ex = b && b.id, d = b || nueva({});
-  hoja(`<h2>${ex ? 'Editar bolsa' : 'Bolsa nueva'}</h2><label>Nombre<input id="f-n" maxlength="60" value="${esc(d.name)}"></label><label>Proceso, finca u origen<input id="f-i" maxlength="100" value="${esc(d.info)}"></label>
+  hoja(`<h2>${ex ? 'Editar bolsa' : 'Bolsa nueva'}</h2><label>Nombre<input id="f-n" maxlength="60" value="${esc(d.name)}"></label><label>Proceso, finca u origen<input id="f-i" maxlength="100" value="${esc(d.info)}"></label><label>Aromas y notas, si la bolsa los dice<input id="f-no" maxlength="120" placeholder="Ej.: miel, naranja, chocolate" value="${esc(d.notas || '')}"></label>
   <div class="row"><label class="x">Tueste<select id="f-r">${['claro', 'medio', 'oscuro'].map(x => `<option ${x === d.roast ? 'selected' : ''}>${x}</option>`).join('')}</select></label><label class="x">Viene<select id="f-g"><option value="0">en grano</option><option value="1" ${d.ground ? 'selected' : ''}>molido</option></select></label><label class="x">Quedan (gramos)<input id="f-q" inputmode="decimal" maxlength="6" placeholder="340" value="${d.gr != null ? Math.round(d.gr) : ''}"></label>${ex ? '<button id="f-n2" class="x" style="align-self:end">Abrimos otra igual</button>' : ''}</div>
   <div class="row"><button id="no" class="x">Cancelar</button>${ex && S.bags.length > 1 ? '<button id="del" class="x">Borrar</button>' : ''}<button id="si" class="go x">Guardar</button></div>`);
   if ($('f-n2')) $('f-n2').onclick = () => { $('f-q').value = b.tam || 340; tick(1); toast('Listo, bolsa llena. Toquen Guardar.'); };
   $('no').onclick = bolsas; if ($('del')) $('del').onclick = () => { S.bags = S.bags.filter(x => x.id !== b.id); if (S.bag === b.id) S.bag = S.bags[0].id; rCafe(); bolsas(); };
   $('si').onclick = () => {
     const name = $('f-n').value.trim(); if (!name) { $('f-n').focus(); return toast('Ponele un nombre a la bolsa.'); }
-    const gq = parseFloat($('f-q').value.replace(',', '.')); const o = nueva({ name, info: $('f-i').value.trim(), roast: $('f-r').value, ground: $('f-g').value === '1' }); o.gr = gq >= 0 ? gq : null; if (gq > ((b && b.tam) || 0)) o.tam = gq;
-    if (ex) { if (o.roast === b.roast) { o.ratio = b.ratio; o.grind = b.grind; } Object.assign(b, o); S.bag = b.id; } else { o.id = 'b' + Date.now(); S.bags.unshift(o); S.bag = o.id; }
+    const gq = parseFloat($('f-q').value.replace(',', '.')); const o = nueva({ name, info: $('f-i').value.trim(), notas: $('f-no').value.trim(), roast: $('f-r').value, ground: $('f-g').value === '1' }); o.gr = gq >= 0 ? gq : null; if (gq > ((b && b.tam) || 0)) o.tam = gq;
+    if (ex) { if (o.name !== b.name || o.info !== b.info) delete b.nIA; if (o.roast === b.roast) { o.ratio = b.ratio; o.grind = b.grind; } Object.assign(b, o); S.bag = b.id; } else { o.id = 'b' + Date.now(); S.bags.unshift(o); S.bag = o.id; }
     tick(1); cerrar(); rCafe(); ir('cafe');
   };
 }
@@ -215,9 +245,9 @@ function fotoBolsa() {
   camara('Mostrá la bolsa', async cv => {
     hoja('<h2>Leyendo la bolsa…</h2><p>Tarda unos segundos.</p>');
     try {
-      const d = await claude('Esta es una foto de una bolsa de café. Leé solo lo que se ve; no inventés. Respondé únicamente con JSON: {"esCafe":true/false,"name":"marca y origen, corto","info":"proceso, finca, variedad, corto, en español","roast":"claro|medio|oscuro o vacío","ground":true si dice molido/ground, false si dice grano/whole bean,"gramos":peso neto en gramos o null}', cv);
+      const d = await claude('Esta es una foto de una bolsa de café. Leé solo lo que se ve; no inventés. Respondé únicamente con JSON: {"esCafe":true/false,"name":"marca y origen, corto","info":"proceso, finca, variedad, corto, en español","notas":"notas de sabor o aroma impresas en la bolsa, separadas por coma, en español, o vacío","roast":"claro|medio|oscuro o vacío","ground":true si dice molido/ground, false si dice grano/whole bean,"gramos":peso neto en gramos o null}', cv);
       if (!d.esCafe) throw new Error('No veo una bolsa de café en la foto.');
-      const b = nueva({ name: String(d.name || '').slice(0, 60), info: String(d.info || '').slice(0, 100), roast: String(d.roast || ''), ground: d.ground === true }); if (d.gramos > 0) b.gr = +d.gramos;
+      const b = nueva({ name: String(d.name || '').slice(0, 60), info: String(d.info || '').slice(0, 100), notas: String(d.notas || '').slice(0, 120), roast: String(d.roast || ''), ground: d.ground === true }); if (d.gramos > 0) b.gr = +d.gramos;
       const ya = S.bags.find(x => x.name.toLowerCase() === b.name.toLowerCase() && x.ground === b.ground);
       if (ya) { if (ya.gr == null || ya.gr < 40) ya.gr = b.gr != null ? b.gr : ya.gr; S.bag = ya.id; cerrar(); rCafe(); ir('cafe'); toast('Ya la conocía: uso tu receta guardada.'); } else { editar(b); }
     } catch (e) { hoja(`<h2>No se pudo leer</h2><p>${esc(e.message || 'Hubo un problema.')}</p><div class="row"><button id="no" class="x">A mano</button><button id="si" class="go x">Otra foto</button></div>`); $('no').onclick = () => editar(); $('si').onclick = fotoBolsa; }
@@ -799,6 +829,7 @@ function visitas(on) {
 
 /* ---------- Latido de estas funciones y datos de ejemplo ---------- */
 function cadaSegundo(n) {
+  if (S.pend && S.pend.av && Date.now() > S.pend.av && !B && !sonando && act === 'cuadro' && !['ov', 'listo', 'visitas'].some(x => $(x).classList.contains('on'))) { delete S.pend.av; save(); ult = Date.now(); calificar(); }      // ya lo probaron: pregunta una vez
   const ya = S.timers.filter(t => t.fin <= Date.now()); if (ya.length) suenaTem(ya); if (S.timers.length || n % 20 === 0) rTem(); anota(); if (S.lugar && Date.now() - climaT > (clima ? 10 : 5) * 60000) traeClima();
 }
 function ejemplos() {
@@ -823,13 +854,14 @@ function ajustes() {
   const chk = (id, t, v) => `<button id="${id}" aria-pressed="${v}" class="x">${t}: ${v ? 'sí' : 'no'}</button>`;
   hoja(`<h2>Ajustes</h2>${N ? `<label>Dirección del WiiM<input id="s-ip" inputmode="decimal" placeholder="192.168.0.20" value="${esc(S.ip)}"></label><div class="row"><button id="s-b" class="x">Buscar WiiM</button><button id="k1" class="x">Clave de Claude: ${N.hasKey('claude') ? 'puesta' : 'falta'}</button><button id="k2" class="x">Clave de AudD: ${N.hasKey('audd') ? 'puesta' : 'falta'}</button></div>` : '<p>La conexión al WiiM, las claves y el Wi-Fi se ponen en la app de la tablet.</p>'}
   ${N ? `<div class="row"><label class="x">Otra red para el QR<input id="s-w" placeholder="${window.WIFI ? 'Usando el QR que ya tiene la app' : ''}" autocomplete="off" value="${esc(S.wifi ? S.wifi.n : '')}"></label><label class="x">Contraseña de la red<input id="s-p" type="password" autocomplete="off" value="${esc(S.wifi ? S.wifi.p : '')}"></label></div>` : ''}
-  <div class="row">${chk('s-s', 'Clic al girar', S.sound)}${!N || N.hasVib() ? `<button id="s-vb" class="x">Vibración: ${(VIB[S.vib] || VIB[2])[0]}</button>` : ''}${N ? chk('s-a', 'Reconocer vinilos solo', S.autoId) : ''}${N && N.oye ? chk('s-r', 'Líneas al ritmo', S.ritmo) : ''}<button id="s-i" class="x">Volver al cuadro: ${S.idle} min</button></div>
+  <div class="row">${chk('s-s', 'Clic al girar', S.sound)}${!N || N.hasVib() ? `<button id="s-vb" class="x">Vibración: ${(VIB[S.vib] || VIB[2])[0]}</button>` : ''}${N ? chk('s-a', 'Reconocer vinilos solo', S.autoId) : ''}${N && N.oye ? chk('s-r', 'Líneas al ritmo', S.ritmo) + '<button id="s-so" class="x">Sonidos de la cocina</button>' : ''}<button id="s-i" class="x">Volver al cuadro: ${S.idle} min</button></div>
   <div class="row"><label class="x">Lugar para el clima${climaE ? ' (' + climaE + ')' : ''}<input id="s-l" maxlength="60" placeholder="Ej.: Escazú" value="${esc(S.lugar ? S.lugar.n : '')}"></label><label class="x">Lo que no comemos (para las recetas)<input id="s-no" maxlength="120" value="${esc(S.no)}"></label></div>
   ${N ? `<p>${N.hasVib() ? 'Esta tablet tiene motor de vibración.' : 'Esta tablet no tiene motor de vibración: el clic lo reemplaza.'}</p>` : ''}${N && N.version ? `<button id="s-v">Versión ${N.version()}. Buscar actualización</button>` : ''}<button id="no" class="go">Listo</button>`);
   if ($('s-v')) $('s-v').onclick = async () => { leer(); toast('Buscando…'); try { const r = await call('actualizar'); if (hayNueva || /lista/.test(r)) { toast('Instalando la versión nueva…'); hayNueva = false; save(); await pausa(700); return N.aplicar(); } toast(r); } catch (e) { toast(e.message); } };
   const leer = () => { if ($('s-ip')) { const x = $('s-ip').value.trim().replace(',', '.'); if (x !== S.ip) { S.ip = x; fail = 0; poll.p = 0; poll(); } S.wifi = { n: $('s-w').value.trim(), p: $('s-p').value }; rWifi(); } S.no = $('s-no').value.trim(); const lu = $('s-l').value.trim(); if (lu !== (S.lugar ? S.lugar.n : '')) ponLugar(lu); save(); };
   if (N) { $('s-b').onclick = () => { leer(); buscar(); }; $('k1').onclick = () => { leer(); N.setKey('claude'); }; $('k2').onclick = () => { leer(); N.setKey('audd'); }; $('s-a').onclick = () => { S.autoId = !S.autoId; leer(); ajustes(); }; }
   $('hoja').querySelectorAll('input').forEach(i => i.onchange = leer);      // se guarda al salir de cada campo, no solo con Listo
+  if ($('s-so')) $('s-so').onclick = () => { leer(); tick(1); sonidos(); };
   if ($('s-r')) $('s-r').onclick = () => { S.ritmo = !S.ritmo; oido.falla = false; tick(1); leer(); atiende(); ajustes(); };
   if ($('s-vb')) $('s-vb').onclick = () => { S.vib = ((S.vib == null ? 2 : S.vib) + 1) % VIB.length; tick(1); leer(); ajustes(); };
   $('s-s').onclick = () => { S.sound = !S.sound; tick(1); leer(); ajustes(); }; $('s-i').onclick = () => { S.idle = { 1: 3, 3: 5, 5: 10, 10: 1 }[S.idle] || 3; tick(); leer(); ajustes(); };
@@ -839,7 +871,7 @@ window.keySaved = ajustes;
 
 /* ---------- Actualizaciones: llegan solas y se aplican cuando nadie está usando la tablet ---------- */
 let hayNueva = false; window.otaLista = () => { hayNueva = true; };
-const aplicaSiPuede = () => { if (hayNueva && N && N.aplicar && !sonando && !$('ov').classList.contains('on') && !listening && Date.now() - ult > 20000) { hayNueva = false; save(); N.aplicar(); } };
+const aplicaSiPuede = () => { if (hayNueva && N && N.aplicar && !sonando && !$('ov').classList.contains('on') && !$('listo').classList.contains('on') && !B && !listening && Date.now() - ult > 20000) { hayNueva = false; save(); N.aplicar(); } };
 
 /* ---------- Cuadro: un solo aro de líneas que cambia según lo que pasa ---------- */
 let tocando = false, brewN = 0;
@@ -866,30 +898,32 @@ function reloj() {
   // Pantalla AMOLED: toda la composición se corre unos pixeles para no marcarse
   $('cuadro').style.transform = `translate(${Math.sin(q / 30 * Math.PI) * 14}px,${Math.cos(q / 30 * Math.PI) * 10}px)`;
   if (B) {
-    const s = (Date.now() - B.t) / 1000, est = B.est || durs()[B.k];
+    const s = (Date.now() - B.t) / 1000, E = estima(B), est = E && E.s, oye = !!(S.nin && S.nin.fin && S.oreja);
     if (s > 2400) { B = S.brew = null; save(); rCafe(); suena(tocando); return; }   // olvidado: no cuenta como medición
-    brewN = est ? Math.min(1, s / est) : -1;
-    $('bq').textContent = B.oz + ' oz, ' + fmt(B.g) + ' g'; $('bt').textContent = est ? (s < est ? 'Faltan ' + mmss(est - s) : 'Ya debería estar') : mmss(s) + '. Tocá al terminar y aprendo cuánto tarda.';
+    if (oye && est && !E.mas && s > est * 1.4 + 180) { const c = B; B = S.brew = null; save(); rCafe(); suena(tocando); return anunciaCafe(c); }      // no se oyó el final: se da por hecho, sin anotar el tiempo
+    brewN = est ? Math.min(oye ? .97 : 1, s / est) : -1;
+    $('bq').textContent = B.oz + ' oz, ' + fmt(B.g) + ' g'; $('bt').textContent = est ? (s < est ? (E.mas ? 'Faltan más o menos ' : 'Faltan ') + mmss(est - s) : oye ? 'Ya casi' : 'Ya debería estar') : mmss(s) + (oye ? '. Voy aprendiendo cuánto tarda.' : '. Tocá al terminar y aprendo cuánto tarda.'); $('b-fin').textContent = B.solo && s < 45 ? 'No es café' : 'Ya está listo';
     $('pct').textContent = est ? Math.round(brewN * 100) + '%' : mmss(s); $('pcs').textContent = est ? 'del café' : 'chorreando';
   } else { $('pct').textContent = $('pcs').textContent = ''; }
 }
-$('b-fin').onclick = () => { tick(1); if (B && !demo) { const s = (Date.now() - B.t) / 1000; if (s > 45) durs()[B.k] = Math.round(s); } B = S.brew = null; save(); rCafe(); reloj(); suena(tocando); if (S.pend) calificar(); };
+$('b-fin').onclick = () => { tick(1); if (B && B.solo && Date.now() - B.t < 45000) return cancelaCafe(); terminaCafe(false); };
 /* ---------- Oído: el micrófono mueve las líneas. Se analiza aquí mismo; no se graba ni se envía ---------- */
 const oido = { on: false, falla: false, abriendo: false, st: null, an: null, ctx: null, b: new Uint8Array(512), v: new Float32Array(90), bajo: 0, medio: 0, golpe: 0, max: 40, vivo: 0, pausa: false };
-const quiereOir = () => tocando && (act === 'cuadro' || act === 'letra') && S.ritmo && !oido.falla && !oido.pausa && !document.hidden && !!(N && N.oye);
-function callaOido() { oido.on = false; if (oido.st) oido.st.getTracks().forEach(t => t.stop()); oido.st = null; if (oido.ctx) oido.ctx.close().catch(() => { }); oido.ctx = oido.an = null; }
+const quiereCafe = () => (S.oreja || pip.lec) && !oido.falla && !oido.pausa && !document.hidden && !!(N && N.oye), quiereOir = () => quiereRitmo() || quiereCafe();
+const quiereRitmo = () => tocando && (act === 'cuadro' || act === 'letra') && S.ritmo && !oido.falla && !oido.pausa && !document.hidden && !!(N && N.oye);
+function callaOido() { oido.on = false; if (oido.st) oido.st.getTracks().forEach(t => t.stop()); oido.st = null; if (oido.ctx) oido.ctx.close().catch(() => { }); oido.ctx = oido.an = pip.an = null; }
 async function atiende() {
   if (!quiereOir()) { if (oido.on) callaOido(); return; } if (oido.on || oido.abriendo) return; oido.abriendo = true;
   try {
     const s = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } }); oido.st = s;
     if (!quiereOir()) return callaOido();
     const c = oido.ctx = new (window.AudioContext || window.webkitAudioContext)(), an = oido.an = c.createAnalyser(); an.fftSize = 2048; an.smoothingTimeConstant = .55; an.minDecibels = -95; an.maxDecibels = -20;
-    oido.b = new Uint8Array(an.frequencyBinCount); c.createMediaStreamSource(s).connect(an); c.resume().catch(() => { }); oido.on = true; oido.vivo = 0; oido.calla = 0;
-  } catch (e) { oido.falla = true; callaOido(); if (e.name === 'NotAllowedError') toast('Sin permiso de micrófono, las líneas se mueven solas.'); }
+    oido.b = new Uint8Array(an.frequencyBinCount); const fu = c.createMediaStreamSource(s); fu.connect(an); const a2 = pip.an = c.createAnalyser(); a2.fftSize = 2048; a2.smoothingTimeConstant = 0; pip.b = new Float32Array(a2.frequencyBinCount); fu.connect(a2); s.getTracks().forEach(t => t.onended = () => callaOido()); c.resume().catch(() => { }); oido.on = true; oido.vivo = 0; oido.calla = 0;
+  } catch (e) { oido.falla = true; callaOido(); if (e.name === 'NotAllowedError') { if (!oido.aviso) toast('Sin permiso de micrófono no puedo oír la música ni la cafetera.'); oido.aviso = true; } setTimeout(() => oido.falla = false, 300000); }
   finally { oido.abriendo = false; }
 }
 function escuchaRitmo(ms) {
-  if (!oido.on || !oido.an) return false; const o = oido, b = o.b, hz = o.ctx.sampleRate / 2 / b.length; o.an.getByteFrequencyData(b);
+  if (!oido.on || !oido.an || !S.ritmo) return false; const o = oido, b = o.b, hz = o.ctx.sampleRate / 2 / b.length; o.an.getByteFrequencyData(b);
   let pico = 0; const banda = (f0, f1) => { const i0 = Math.max(1, Math.floor(f0 / hz)), i1 = Math.max(i0 + 1, Math.ceil(f1 / hz)); let s = 0; for (let i = i0; i < i1; i++) s += b[i] || 0; return s / (i1 - i0); };
   const cr = []; for (let i = 0; i < 90; i++) { const f = 45 * Math.pow(180, i / 90); cr.push(banda(f, f * 1.07) * (.75 + i / 180)); pico = Math.max(pico, cr[i]); }
   o.max = Math.max(45, pico, o.max * .996); if (pico > 28) o.vivo = ms;      // se ajusta solo a música suave o fuerte
@@ -899,6 +933,65 @@ function escuchaRitmo(ms) {
   return ms - o.vivo < 4000;      // sin sonido por 4 s: vuelve la animación suave
 }
 document.addEventListener('visibilitychange', atiende);
+
+/* ---------- Oído para la cocina: los pips de la Ninja y el molino. Todo se analiza aquí; nada se graba ni sale de la tablet ---------- */
+const pip = { an: null, b: null, cur: null, seq: [], ult: null, lec: null, fil: {} }, mol = { t: 0, alto: 0, on: 0, ruido: -90, meta: 0, perf: null, hist: [], abre: 0 };
+const mediana = a => { a.sort((x, y) => x - y); return a[a.length >> 1]; };
+const saliente = (b, hz, f) => { const i = Math.round(f / hz), an = Math.max(1, Math.round(f * .012 / hz)); let p = -200; for (let j = i - an; j <= i + an; j++) p = Math.max(p, b[j]); const v = []; for (let j = an + 5; j <= an + 26; j++) { v.push(b[i - j], b[i + j]); } return { p, s: p - mediana(v) }; };
+const textoPip = q => `${q.length} ${q.length === 1 ? 'pip' : 'pips'} de ${fmt(q.reduce((a, x) => a + x.d, 0) / q.length / 1000, 1)} s`;
+function oyeCocina() {
+  if (!pip.an || !oido.on || sonando) return; const b = pip.b, t = performance.now(); pip.an.getFloatFrequencyData(b); const hz = oido.ctx.sampleRate / 2 / b.length; if (!isFinite(b[60])) return;
+  // 1. Cualquier tono limpio: sirve para aprender
+  let k = 0, mx = -200; for (let i = Math.round(900 / hz); i < 7000 / hz; i++) if (b[i] > mx) { mx = b[i]; k = i; }
+  const f = k * hz, z = saliente(b, hz, f), hay = mx > -82 && z.s > 22, c = pip.cur;
+  if (hay && c && Math.abs(f - c.f) / c.f < .03) { c.fin = t; c.lv = Math.max(c.lv, mx); c.n++; }
+  else { if (c && (hay || t - c.fin > 75)) { const d = c.fin - c.t + 30; if (c.n > 1 && d >= 50 && d < 2600) pip.seq.push({ f: Math.round(c.f), t: c.t, d: Math.round(d), lv: Math.round(c.lv) }); pip.cur = null; } if (hay && !pip.cur) pip.cur = { f, t, fin: t, lv: mx, n: 1 }; }
+  if (pip.seq.length && !pip.cur) { const u = pip.seq[pip.seq.length - 1]; if (t - u.t - u.d > 1300) { const q = pip.seq; pip.seq = []; if (q.length <= 10) { pip.ult = { t: Date.now(), q }; if (pip.lec) pip.lec(q); } } }
+  // 2. Los que ya conoce: sigue solo su frecuencia, y así los distingue aunque haya música
+  if (S.nin && S.oreja && !pip.lec) for (const cual of ['ini', 'fin']) { const T = S.nin[cual]; if (T) sigue(cual, T, b, hz, t); }
+  molino(b, hz, t);
+}
+function sigue(cual, T, b, hz, t) {
+  const F = pip.fil[cual] || (pip.fil[cual] = { L: [], on: {}, ya: 0 }), fs = [...new Set(T.map(x => x.f))].filter((x, i, a) => a.findIndex(y => Math.abs(y - x) / x < .03) === i);
+  for (const f of fs) { const s = saliente(b, hz, f), on = s.s > 13 && s.p > Math.min(...T.map(x => x.lv)) - 22, o = F.on[f]; if (on) { if (o) o.fin = t; else F.on[f] = { t, fin: t }; } else if (o && t - o.fin > 75) { F.L.push({ f, t: o.t, d: o.fin - o.t + 30, fin: o.fin }); F.on[f] = null; } }
+  F.L = F.L.filter(x => t - x.fin < 15000); if (!F.L.length || Object.values(F.on).some(Boolean)) return; F.L.sort((x, y) => x.t - y.t); const u = F.L[F.L.length - 1], hue = T.slice(1).map((x, i) => x.t - T[i].t - T[i].d), corte = Math.max(900, ...hue.map(x => x * 1.5)); if (t - u.fin < corte || F.ya === u.t) return; F.ya = u.t;
+  const g = [u]; for (let i = F.L.length - 2; i >= 0 && g[0].t - F.L[i].fin < corte; i--) g.unshift(F.L[i]); if (g.length !== T.length) return;
+  const va = g.every((x, i) => Math.abs(x.d - T[i].d) <= Math.max(90, T[i].d * .35) && Math.abs(x.f - T[i].f) / T[i].f < .035 && (!i || Math.abs(x.t - g[i - 1].fin - hue[i - 1]) <= Math.max(130, hue[i - 1] * .35))); if (va) oyoNinja(cual, Date.now() - (t - g[0].t));
+}
+function oyoNinja(cual, cuando) {
+  if (cual === 'ini') { if (B) { if (B.solo && Date.now() - B.t < 45000) { B.t = cuando; save(); reloj(); return; } } else if (!$('listo').classList.contains('on') || Date.now() - cuando > 0) { const p = prep && Date.now() - prep.t < 15 * 60000 ? prep.g : Math.round(receta().g * 10) / 10; if ($('ov').classList.contains('on') && !$('mo-l') && !$('nj')) return; $('listo').classList.remove('on'); empiezaCafe(p, true); B.t = cuando; ult = Date.now(); save(); toast('Escuché la Ninja. ¡Empezó el café!'); return; } }
+  if (cual === 'fin' || (S.nin.fin && iguales(S.nin.ini, S.nin.fin))) { if (!B) return; const e = estima(B), s = (Date.now() - B.t) / 1000; if (s < Math.max(60, e ? e.s * .45 : 0)) return; terminaCafe(true); }
+}
+const iguales = (a, b) => !!a && !!b && a.length === b.length && a.every((x, i) => Math.abs(x.f - b[i].f) / x.f < .035 && Math.abs(x.d - b[i].d) < 100);
+/* Molino: ruido fuerte y parejo en muchas frecuencias a la vez. Suma los segundos aunque se muela en dos tandas */
+function molino(b, hz, t) {
+  const v = []; for (let i = 0; i < 24; i++) { const a = Math.round(300 * Math.pow(26, i / 24) / hz), e = Math.max(a + 2, Math.round(300 * Math.pow(26, (i + 1) / 24) / hz)); let s = 0; for (let j = a; j < e; j++) s += b[j]; v.push(s / (e - a)); }
+  const lv = v.reduce((a, x) => a + x, 0) / 24, hoja1 = !!$('mo-l'), P = S.molino, d = mol.ta ? Math.min(200, t - mol.ta) : 0; mol.ta = t; mol.sv = mol.sv ? mol.sv.map((x, i) => x + (v[i] - x) * .08) : v; mol.slv = mol.slv == null ? lv : mol.slv + (lv - mol.slv) * .15; mol.min = Math.min(mol.min == null ? lv : mol.min + .004, mol.slv);
+  const parecido = P ? cosV(mol.sv, P.v) : 0, fuerte = mol.slv > mol.min + 14 && mol.slv > -88 && (!P || mol.slv > P.lv - 12);
+  if (fuerte) { mol.on += d; mol.off = 0; } else { mol.off = (mol.off || 0) + d; if (mol.off > 500) mol.on = 0; }
+  if (hoja1) { if (fuerte && mol.on > 600) { if (!mol.t) mol.t = mol.on; else mol.t += d; if (mol.on > 2500 && lv > mol.slv - 2) mol.perf = { v: mol.sv.map(x => Math.round(x * 10) / 10), lv: Math.round(mol.slv) }; } const s = mol.t / 1000; if (s > .5) { ult = Date.now(); const x = `Oigo el molino: ${fmt(s)} s` + (s >= mol.meta - .3 ? '. ¡Ya está!' : ` de ${mol.meta}`); if ($('mo-l').textContent !== x) $('mo-l').textContent = x; if (s >= mol.meta - .3 && !mol.alto) { mol.alto = 1; vibra(1); } } }
+  else if (P && S.oreja && fuerte && parecido > .93 && mol.on > 2500 && !B && !$('ov').classList.contains('on') && !receta().b.ground && Date.now() - mol.abre > 180000) { const ya = mol.on; mol.abre = Date.now(); ult = Date.now(); ir('cafe'); preparar(1); mol.t = ya; toast('Escuché el molino.'); }
+}
+const cosV = (a, b) => { const c = x => { const m = x.reduce((p, q) => p + q, 0) / x.length; return x.map(y => y - m); }, p = c(a), q = c(b); let s = 0, x = 0, y = 0; p.forEach((z, i) => { s += z * q[i]; x += z * z; y += q[i] * q[i]; }); return s / (Math.sqrt(x * y) || 1); };
+/* Aprender solo: si tocaron el botón justo después de un sonido, pregunta una vez si era la Ninja */
+function aprendePip(cual, ms) {
+  if (demo || !S.oreja || (S.nin && S.nin[cual])) return; const u = pip.ult; if (!u || Date.now() - u.t > ms) return; const n = cual === 'ini' ? 'empezar' : 'terminar';
+  setTimeout(() => { if ($('ov').classList.contains('on')) return; hoja(`<h2>Escuché ${textoPip(u.q)}</h2><p style="font-size:21px">¿Era la Ninja al ${n}? Si es así, la próxima vez lo hago solo.</p><div class="row"><button id="no" class="x">No era</button><button id="si" class="go x">Sí, era la Ninja</button></div>`); $('no').onclick = cerrar; $('si').onclick = () => { tick(1); guardaPip(cual, u.q); cerrar(); toast('Aprendido.'); }; }, cual === 'fin' ? 200 : 1800);
+}
+function guardaPip(cual, q) { (S.nin || (S.nin = {}))[cual] = q.map(x => ({ f: x.f, t: Math.round(x.t - q[0].t), d: x.d, lv: x.lv })); pip.fil = {}; save(); }
+function sonidos() {
+  const N1 = S.nin || {}, e = x => x ? textoPip(x) : 'todavía no lo conoce'; pip.lec = null;
+  hoja(`<h2 id="nj">Sonidos de la cocina</h2><p>Casa escucha la cafetera y el molino con el micrófono de la tablet. No graba ni manda nada afuera.</p><div class="row"><button id="nj-o" class="x" aria-pressed="${S.oreja}">Escuchar: ${S.oreja ? 'sí' : 'no'}</button></div>
+  <div class="li"><button id="nj-i">Empieza el café<br><small>${e(N1.ini)}</small></button>${N1.ini ? '<button data-b="ini">Olvidar</button>' : ''}</div><div class="li"><button id="nj-f">Café listo<br><small>${e(N1.fin)}</small></button>${N1.fin ? '<button data-b="fin">Olvidar</button>' : ''}</div><div class="li"><button disabled>Molino<br><small>${S.molino ? 'ya lo conoce' : 'lo aprende solo la próxima vez que muelan'}</small></button>${S.molino ? '<button data-b="mol">Olvidar</button>' : ''}</div><button id="no" class="go">Listo</button>`);
+  $('no').onclick = cerrar; $('nj-o').onclick = () => { S.oreja = !S.oreja; tick(1); save(); atiende(); sonidos(); }; $('nj-i').onclick = () => ensena('ini'); $('nj-f').onclick = () => ensena('fin');
+  $('hoja').querySelectorAll('[data-b]').forEach(b => b.onclick = () => { tick(1); if (b.dataset.b === 'mol') S.molino = null; else delete S.nin[b.dataset.b]; pip.fil = {}; save(); sonidos(); });
+}
+function ensena(cual) {
+  if (!N || !N.oye) return toast('En la tablet, aquí aprende el sonido.'); tick(1); hoja(`<h2 id="nj">${cual === 'ini' ? 'Sonido al empezar' : 'Sonido de café listo'}</h2><p style="font-size:21px">Hagan sonar la Ninja, o acerquen un celular con el sonido grabado.</p><p id="nj-t" style="color:var(--co);font-size:24px">Escuchando…</p><div class="row"><button id="no" class="x">Cancelar</button><button id="si" class="go x" hidden>Es ese</button></div>`);
+  let q = null; onClose = () => { pip.lec = null; }; pip.lec = x => { q = x; ult = Date.now(); if ($('nj-t')) { $('nj-t').textContent = 'Escuché ' + textoPip(x) + '.'; $('si').hidden = false; } }; oido.falla = false; atiende();
+  $('no').onclick = () => { cerrar(); sonidos(); }; $('si').onclick = () => { tick(1); guardaPip(cual, q); cerrar(); sonidos(); toast('Aprendido.'); };
+}
+setInterval(oyeCocina, 30);
 
 const cv = $('cv'), cx = cv.getContext('2d'), quieto = matchMedia('(prefers-reduced-motion:reduce)').matches; let lastD = 0, punto = .775;
 function dibuja(t, G, k, W) {
@@ -982,7 +1075,7 @@ function llueve(ms) {
   });
   for (let i = 0; i < 180; i++) { rayoV[i] += (-260 * rayo[i] - 9 * rayoV[i]) * dt; rayo[i] = clamp(rayo[i] + rayoV[i] * dt, -.07, .07); } lx.globalAlpha = 1; return true;
 }
-function anima(ms) { requestAnimationFrame(anima); if (act !== 'cuadro') return; if (ms - lluT > (giro ? 14 : 30) && (cuantaLluvia() || gotas.length || hilos.length)) { if (llueve(ms)) { lastD = ms; return pinta(ms / 1000); } } const gap = giro ? 14 : tocando || B ? (quieto ? 1000 : oido.on ? 30 : 45) : quieto ? 1000 : 100; if (ms - lastD < gap) return; lastD = ms; pinta(ms / 1000); }
+function anima(ms) { requestAnimationFrame(anima); if (act !== 'cuadro') return; if (ms - lluT > (giro ? 14 : 30) && (cuantaLluvia() || gotas.length || hilos.length)) { if (llueve(ms)) { lastD = ms; return pinta(ms / 1000); } } const gap = giro ? 14 : tocando || B ? (quieto ? 1000 : oido.on && tocando ? 30 : 45) : quieto ? 1000 : 100; if (ms - lastD < gap) return; lastD = ms; pinta(ms / 1000); }
 
 /* ---------- Escenarios (solo en la demostración web) ---------- */
 let forzarNoche = false;
@@ -1018,7 +1111,7 @@ let n = 0; setInterval(() => {
   n++; reloj(); atiende(); sigueVinilo(); cadaSegundo(n); if (act === 'letra') { if (tocando) ult = Math.max(ult, Date.now() - 60000); traeLetra(); } document.body.classList.toggle('quieto', (act === 'cuadro' || act === 'letra' && tocando) && Date.now() - ult > 15000); if (M.st === 'play' && M.len) { M.pos = Math.min(M.len, M.pos + 1000); if (demo) rMus(); }
   if (n % (act === 'musica' || act === 'letra' ? 2 : 5) === 0 && !demo) poll(); if (n % 20 === 0) brillo(); aplicaSiPuede();
   if (N && n > 3600 && new Date().getHours() === 4 && M.st !== 'play' && !B) location.reload();   // refresco diario de madrugada
-  if (act !== 'cuadro' && !$('ov').classList.contains('on') && Date.now() - ult > S.idle * 60000) ir('cuadro');
+  if (act !== 'cuadro' && !$('ov').classList.contains('on') && !$('listo').classList.contains('on') && Date.now() - ult > S.idle * 60000) ir('cuadro');
 }, 1000);
 if (demo) { document.body.classList.add('demo'); $('esc').hidden = false; $('esc').innerHTML = '<span>Probar escenario:</span>' + ESC.map(e => `<button>${e[0]}</button>`).join(''); $('esc').querySelectorAll('button').forEach((b, i) => b.onclick = () => escena(i)); }
 ejemplos(); reloj(); rCafe(); rWifi(); rTem(); rNotas(); rClima(); if (S.vis && !demo) visitas(true); celAbre(); requestAnimationFrame(animaLetra); if (N && N.vuelta) window.spotifyVuelve(); rMus(); demo ? escena(4) : ir('cuadro'); poll(); requestAnimationFrame(anima);
