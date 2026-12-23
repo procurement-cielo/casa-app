@@ -59,7 +59,7 @@ $('cv').onpointerdown = e => { a = at(e); hay = true; try { $('cv').setPointerCa
 $('en').onclick = async () => {
   const o = { id: 'n' + Date.now() + Math.random().toString(36).slice(2, 6), t: Date.now(), de: P.n[quien] || P.n[0] || 'Celular' };
   if (dib) { if (!hay) return est('Todavía no hay nada dibujado.'); const c = document.createElement('canvas'); c.width = 384; c.height = 216; c.getContext('2d').drawImage($('cv'), 0, 0, 384, 216); o.img = c.toDataURL('image/png'); } else { o.txt = $('tx').value.trim(); if (!o.txt) return est('Escriban algo primero.'); }
-  $('en').disabled = true; try { mias[o.id] = o; await manda({ q: 'nota', o }); if (dib) $('bo').click(); else $('tx').value = ''; pinta(); } catch (e) { delete mias[o.id]; est(e.message === 'Failed to fetch' ? 'No hay internet.' : e.message); } $('en').disabled = false;
+  $('en').disabled = true; try { mias[o.id] = o; await manda({ q: 'nota', o }); if (dib) $('bo').click(); else $('tx').value = ''; pinta(); } catch (e) { delete mias[o.id]; est(e instanceof TypeError ? (navigator.onLine === false ? 'No hay internet.' : 'ntfy.sh no aceptó el envío desde este celular. La nota sigue escrita: prueben de nuevo.') : e.message); } $('en').disabled = false;
 };
 async function arranca() {
   const h = dato(location.hash.slice(1)); if (h) pon('casa-par', location.hash.slice(1)); P = h || dato(lee('casa-par') || '');
