@@ -15,7 +15,7 @@ def ok(n,c): print(('bien ' if c else 'MAL  ')+n); assert c,n
 try:
   with sync_playwright() as p:
     g=p.chromium.launch().new_page(viewport={'width':1280,'height':800}); g.set_default_timeout(7000); E=[]; g.on('pageerror',lambda e:E.append(str(e))); g.add_init_script(M); g.goto('http://localhost:8200/'); w=g.wait_for_timeout; ev=g.evaluate; w(400)
-    g.click('#n-musica'); g.click('#m-bu'); g.fill('#sp-id','a'*32); g.click('#sp-gu'); g.click('#sp-en'); w(300); u=ev('URLS[0]'); ok('pide permiso con PKCE','code_challenge_method=S256' in u and 'redirect_uri=casa-pared-app%3A%2F%2Fspotify' in u)
+    g.click('#n-musica'); g.click('#m-bu'); g.click('#sp-en'); w(300); u=ev('URLS[0]'); ok('pide permiso con PKCE','client_id=7099211cdc7f4b318ae1bc07de0f9361' in u and 'code_challenge_method=S256' in u and 'redirect_uri=casa-pared-app%3A%2F%2Fspotify' in u)
     ev("VU='casa-pared-app://spotify?code=C&state=otro';spotifyVuelve()"); w(200); ok('rechaza una vuelta ajena',not any('api/token' in r[1] for r in ev('REQ')))
     st=u.split('state=')[1].split('&')[0]; ev(f"VU='casa-pared-app://spotify?code=C&state={st}';spotifyVuelve()"); w(700); ok('conectado','Prueba' in g.inner_text('#sp-cu') and 'Mía' in g.inner_text('#sp-l')); ok('manda el verificador',any('code_verifier=' in r[2] for r in ev('REQ')))
     g.fill('#sp-q','algo & más'); w(900); t=g.inner_text('#sp-l'); ok('busca',all(x in t for x in('Canción 2','Álbum X','Lista Y','<b>Grupo</b>')) and any('q=algo%20%26%20m' in r[1] for r in ev('REQ'))); g.screenshot(path='/tmp/sp1.png')

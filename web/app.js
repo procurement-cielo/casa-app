@@ -640,7 +640,7 @@ function celular() {
 $('c-cel').onclick = () => { tick(1); celular(); };
 
 /* ---------- Spotify: buscar y elegir desde la tablet (PKCE, sin contraseñas ni secretos en la app) ---------- */
-const SPID = '', SPV = 'casa-pared-app://spotify', SPA = 'https://api.spotify.com/v1', SPT = 'https://accounts.spotify.com/api/token', SPS = 'user-read-playback-state user-modify-playback-state user-read-recently-played playlist-read-private playlist-read-collaborative user-library-read';
+const SPID = '7099211cdc7f4b318ae1bc07de0f9361', SPV = 'casa-pared-app://spotify', SPA = 'https://api.spotify.com/v1', SPT = 'https://accounts.spotify.com/api/token', SPS = 'user-read-playback-state user-modify-playback-state user-read-recently-played playlist-read-private playlist-read-collaborative user-library-read';
 let spQ = '', spN = 0, spT = 0, spI = {}; const sp = () => S.sp || (S.sp = { id: '', cu: [], i: 0 }), spId = () => sp().id || SPID, spC = () => sp().cu[sp().i];
 const b64u = u => b64(u).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 async function spEntrar() {
