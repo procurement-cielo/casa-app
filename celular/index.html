@@ -16,7 +16,7 @@ button{font:inherit;color:inherit;min-height:50px;border:1.5px solid var(--li);b
 textarea{width:100%;min-height:130px;font:inherit;font-size:21px;color:inherit;background:#14110d;border:1.5px solid var(--li);border-radius:14px;padding:14px 16px;display:block}
 canvas{width:100%;aspect-ratio:16/9;background:#14110d;border:1.5px solid var(--li);border-radius:14px;touch-action:none;display:block}
 .nt{border:1.5px solid var(--li);border-radius:14px;background:#14110d;padding:14px 16px;margin-bottom:12px;overflow-wrap:anywhere}.nt div{display:flex;align-items:center;gap:10px;color:var(--gr);font-size:15px;margin-top:8px}.nt button{margin-left:auto;min-height:44px;font-size:15px;padding:4px 14px}.nt img{width:100%;border-radius:8px;display:block}
-.vac{color:var(--gr)}
+.vac{color:var(--gr)}.rap{padding:18px!important}.rap h1,.rap .resto{display:none}.rap #est{margin-bottom:8px}.rap #yo.ya{display:none}.rap textarea{min-height:96px}
 </style></head><body>
 <h1>Casa</h1><p id="est">Conectando…</p>
 <main id="app" hidden>
@@ -25,6 +25,7 @@ canvas{width:100%;aspect-ratio:16/9;background:#14110d;border:1.5px solid var(--
 <textarea id="tx" maxlength="280" placeholder="Una notita para la pared…" aria-label="Nota"></textarea>
 <canvas id="cv" width="720" height="405" hidden aria-label="Dibujo"></canvas>
 <div class="fi"><button id="bo" hidden>Borrar</button><button id="en" class="go">Mandar a la tablet</button></div>
-<h2>En la pared</h2><div id="li"></div>
+<button id="ap" class="resto" hidden style="width:100%">Pasar a la app Casa</button>
+<div class="resto"><h2>En la pared</h2><div id="li"></div>
 <h2>Copia de seguridad</h2><p id="co" class="vac"></p><div class="fi"><button id="c-h">Hacer ahora</button><button id="c-g" hidden>Guardar archivo</button></div><div class="fi"><button id="c-r">Restaurar en la tablet</button></div><input type="file" id="c-f" accept=".json,application/json" hidden><div id="c-op" hidden><div class="fi"><button id="c-u">La de este celular</button><button id="c-a">Desde un archivo</button></div></div>
-</main><script src="app.js"></script></body></html>
+</div></main><script src="app.js"></script></body></html>
