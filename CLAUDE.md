@@ -4,7 +4,7 @@ Panel de pared para una tablet Android (Galaxy Tab S6): receta de café con dial
 
 - `web/`: la interfaz. **Lo que se publica aquí llega solo a la tablet**, sin reinstalar.
 - `android/`: el contenedor nativo (cámara, micrófono, vibración, red local, actualizaciones). Cambiarlo sí exige reinstalar.
-- `pruebas/`: pruebas con un WiiM simulado (Python + Playwright). `ritmo.py`: las líneas siguen el micrófono. `vinilo.py`: seguimiento del disco.
+- `pruebas/`: pruebas con un WiiM simulado (Python + Playwright). `ritmo.py`: las líneas siguen el micrófono. `vinilo.py`: seguimiento del disco. `funciones.py`: temporizadores, recetas, maridaje, discos, diario, clima, notas y visitas.
 
 ## Hacer un cambio
 1. Editar `web/`.

@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="es"><head><meta charset="utf-8">
 <title>Casa</title>
-<meta name="claude:search" content="Panel de pared para una tablet: prepara café chorreado con diales y controla la música de la casa y guarda los vinos probados. Tiene un reloj sunburst de líneas doradas sobre negro, de aire mid-century, un dial de tamaños de cafetera con gramos, molienda y segundos, y un reproductor con dial de volumen y carátula. Parecido a un control de casa o kiosco.">
+<meta name="claude:search" content="Panel de pared para una tablet: prepara café chorreado con diales y controla la música de la casa guarda vinos y discos, y tiene temporizadores, notas y modo visitas. Tiene un reloj sunburst de líneas doradas sobre negro, de aire mid-century, un dial de tamaños de cafetera con gramos, molienda y segundos, y un reproductor con dial de volumen y carátula. Parecido a un control de casa o kiosco.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <style>
 /* Mid-century de noche: negro, latón y marfil. Cobre = avance del café. */
@@ -19,7 +19,7 @@ button[aria-pressed=true]{border-color:var(--tx);color:var(--tx);box-shadow:inse
 input,select{width:100%;min-height:48px;border-radius:10px;border:1.5px solid var(--li);background:#141311;padding:8px 14px;font-size:18px}
 option{color:#111}[hidden]{display:none!important}
 #app{height:100%;display:grid;grid-template-columns:92px minmax(0,1fr);padding:env(safe-area-inset-top,0) env(safe-area-inset-right,0) env(safe-area-inset-bottom,0) env(safe-area-inset-left,0)}
-nav{display:flex;flex-direction:column;justify-content:center;gap:18px;padding:10px 8px;z-index:3;transition:opacity 1.2s}
+nav{display:flex;flex-direction:column;justify-content:center;gap:12px;padding:8px;z-index:3;transition:opacity 1.2s}
 nav button{border:0;padding:4px 0;font-size:14px;display:grid;justify-items:center;gap:5px;color:var(--gr);border-radius:12px}
 nav button[aria-pressed=true]{box-shadow:none}
 nav svg{width:52px;height:52px;padding:13px;border:1.5px solid var(--li);border-radius:50%;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
@@ -40,6 +40,8 @@ nav [aria-pressed=true] svg{border-color:var(--co);color:var(--co)}
 <button id="n-cafe"><svg viewBox="0 0 24 24"><path d="M4 9h13v5a6 6 0 0 1-6 6h-1a6 6 0 0 1-6-6zM17 10h2a2.5 2.5 0 0 1 0 5h-2M8 5V3M13 5V3"/></svg>Café</button>
 <button id="n-musica"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.5"/><path d="M12 6a6 6 0 0 1 6 6"/></svg>Música</button>
 <button id="n-vinos"><svg viewBox="0 0 24 24"><path d="M7 3h10l.6 5.5a5.6 5.6 0 0 1-11.2 0zM12 14v7M8 21h8M6.7 8h10.6"/></svg>Vinos</button>
+<button id="n-cocina"><svg viewBox="0 0 24 24"><circle cx="12" cy="13.5" r="7.5"/><path d="M12 9.5v4l2.5 2M9.5 2.5h5M12 2.5V6"/></svg>Cocina</button>
+<button id="n-casa"><svg viewBox="0 0 24 24"><path d="M4 11l8-7 8 7v9h-5.5v-6h-5v6H4z"/></svg>Casa</button>
 <button id="n-set"><svg viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>Ajustes</button>
 </nav>
 <main style="height:100%;position:relative;overflow:hidden">
@@ -50,27 +52,30 @@ nav [aria-pressed=true] svg{border-color:var(--co);color:var(--co)}
 #cen{position:absolute;inset:27%;border-radius:50%;overflow:hidden;display:grid;place-content:center;text-align:center}
 #cen .cov{position:absolute;inset:0;border-radius:50%;display:none}.suena #cen .cov{display:block}
 #pct{font-size:clamp(42px,7vw,92px);font-weight:300}.suena #cen .br{display:none}
-#iz{text-align:right;display:grid;gap:26px}#reloj{font-size:clamp(46px,6.2vw,84px);font-weight:300;letter-spacing:-.02em}#fecha{color:var(--gr);font-size:20px}
-#cafi{display:none}.chorrea #cafi{display:grid;gap:4px;justify-items:end}#cafi b{font-weight:400;font-size:30px;color:var(--co)}#cafi p{color:var(--gr)}#cafi button{margin-top:10px}
+#iz{text-align:right;display:grid;gap:22px;grid-template-columns:minmax(0,1fr);padding-left:14px}#reloj{font-size:clamp(46px,6.2vw,84px);font-weight:300;letter-spacing:-.02em}#fecha{color:var(--gr);font-size:20px}
+#cafi{display:none}.chorrea #cafi{display:grid;gap:4px;justify-items:end}#cafi b{font-weight:400;font-size:26px;white-space:nowrap;letter-spacing:-.01em;color:var(--co)}#cafi p{color:var(--gr)}#cafi button{margin-top:10px}
 #de{display:grid;gap:20px}#ct1{font-weight:400;font-size:clamp(24px,2.6vw,34px);line-height:1.12}#ca1{color:var(--gr)}
 #fu{font-size:16px;color:var(--mu,var(--sp))}#mus{display:none}.suena #mus{display:block}
 .cir{display:flex;gap:14px;flex-wrap:wrap}.cir button{width:60px;height:60px;padding:0;display:grid;place-items:center}.cir svg{width:26px;height:26px;fill:currentColor}.cir .solo{display:none}.suena .cir .solo{display:grid}.reposo #reloj{display:none}.reposo #fecha{color:var(--tx);font-size:26px}#casa{color:var(--gr);margin-top:6px}body:not(.reposo) #casa{display:none}
 .reposo #iz,.reposo #de{opacity:.9;transition:opacity 1.2s}.quieto.reposo #iz #reloj,.quieto .cir{opacity:.28}
 #cuadro.noche{opacity:.42}
 #wifi{position:absolute;right:2.2vw;bottom:2.6vh;width:88px;height:88px;padding:0;border:0;border-radius:6px;overflow:hidden;opacity:.75}#wifi svg,#qrg svg{display:block;width:100%;height:100%}#qrg{width:min(100%,56vh);margin:auto;border-radius:12px;overflow:hidden}
+#clima{margin-top:12px;font-size:17px;line-height:1.35}#clima span{display:block}#clima b{font-weight:300;font-size:38px;display:block;color:var(--co)}
+#tc{display:grid;gap:8px;justify-items:end}#tc:empty{display:none}#tc button{border:0;padding:0;min-height:0;text-align:right;font-size:18px;color:var(--gr)}#tc b{display:block;font-weight:300;font-size:34px;color:var(--co);line-height:1.1}
+#nota{border-radius:12px;text-align:left;padding:14px 16px;font-size:19px;line-height:1.3;max-height:190px;overflow:hidden;justify-self:start;max-width:100%}#nota small{display:block;color:var(--gr);font-size:15px;margin-top:6px}#nota img{display:block;max-width:100%;max-height:120px}
 .cov{aspect-ratio:1;border-radius:4px;overflow:hidden;background:#141311;position:relative}
 .cov img,.cov svg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 #esc{position:fixed;left:0;right:0;top:0;z-index:5;display:flex;gap:8px;overflow-x:auto;padding:8px 14px;background:#100f0e;align-items:center;font-size:15px}#esc button{flex:none;min-height:44px;padding:4px 14px}#esc span{flex:none;color:var(--gr)}
-.demo #app{padding-top:60px}
-@media(max-width:700px){#cuadro{grid-template-columns:minmax(0,1fr);align-content:center;padding:0 20px;gap:18px;justify-items:center}#aro{width:min(88vw,50vh)}#iz,#de{text-align:center;justify-items:center}.chorrea #cafi{justify-items:center}#iz{gap:10px}.cir{justify-content:center}}
+.demo #app{padding-top:60px}.demo #ov{top:60px}.demo #hoja{max-height:calc(94vh - 60px)}
+@media(max-width:700px){#cuadro{grid-template-columns:minmax(0,1fr);align-content:center;padding:0 20px;gap:18px;justify-items:center}#aro{width:min(88vw,50vh)}#iz,#de{text-align:center;justify-items:center}.chorrea #cafi,#tc{justify-items:center}#tc button{text-align:center}#iz{gap:10px}.cir{justify-content:center}}
 </style>
 <section class="scr" id="cuadro" aria-label="Cuadro">
-<div id="iz"><div><div id="reloj" class="num"></div><div id="fecha"></div><p id="casa"></p></div>
-<div id="cafi"><p>Chorreando</p><b id="bq"></b><p id="bt"></p><button id="b-fin">Ya está listo</button></div></div>
+<div id="iz"><div><div id="reloj" class="num"></div><div id="fecha"></div><p id="casa"></p><p id="clima" hidden></p></div>
+<div id="cafi"><p>Chorreando</p><b id="bq"></b><p id="bt"></p><button id="b-fin">Ya está listo</button></div><div id="tc"></div></div>
 <div id="aro"><canvas id="cv" aria-hidden="true"></canvas><div id="cen"><div class="br"><div id="pct" class="num"></div><div id="pcs"></div></div><div class="cov" id="cov1"></div></div></div>
 <div id="de"><div id="mus"><p id="fu"></p><h1 id="ct1"></h1><p id="ca1"></p></div>
 <div class="cir"><button id="p-play" class="solo" aria-label="Reproducir o pausar"><svg viewBox="0 0 24 24"><path class="pp" d=""/></svg></button><button id="p-next" class="solo" aria-label="Siguiente"><svg viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM4 5v14l11-7z"/></svg></button><button id="p-cafe" aria-label="Hacer café"><svg viewBox="0 0 24 24" style="fill:none;stroke:var(--co);stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round"><path d="M4 9h13v5a6 6 0 0 1-6 6h-1a6 6 0 0 1-6-6zM17 10h2a2.5 2.5 0 0 1 0 5h-2M8 5V3M13 5V3"/></svg></button></div>
-<button id="p-rate" hidden style="justify-self:start">¿Cómo quedó el café?</button></div>
+<button id="p-rate" hidden style="justify-self:start">¿Cómo quedó el café?</button><button id="nota" hidden></button></div>
 <button id="wifi" aria-label="Conectarse al Wi-Fi" hidden></button></section>
 
 <style>
@@ -133,9 +138,32 @@ nav [aria-pressed=true] svg{border-color:var(--co);color:var(--co)}
 @media(max-width:700px){#vcab{padding:18px 16px 10px}#vlis{padding:8px 16px 20px;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}.vde{grid-template-columns:minmax(0,1fr)}.vde .vfo{width:160px;margin:auto}}
 </style>
 <section class="scr" id="vinos" aria-label="Vinos">
-<div id="vcab"><h1>Vinos</h1><button id="v-ord"></button><button id="v-man">A mano</button><button id="v-fo" class="go">Registrar vino</button><p id="vres"></p><div id="vfil"></div></div>
+<div id="vcab"><h1>Vinos</h1><button id="v-ord"></button><button id="v-mar">¿Qué vino va?</button><button id="v-man">A mano</button><button id="v-fo" class="go">Registrar vino</button><p id="vres"></p><div id="vfil"></div></div>
 <div id="vlis"></div></section>
-</main></div>
+
+<style>
+#cocina{grid-template-columns:minmax(0,1.05fr) minmax(0,1fr)}
+#kiz{padding:24px;display:grid;grid-template-rows:auto minmax(0,1fr) auto;gap:14px;justify-items:center}#kiz h1{font-size:32px;justify-self:start}#d-min{width:min(100%,52vh,470px)}#d-min .num{font-size:clamp(54px,8vw,100px)}
+#kpre{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}#kde{border-left:1.5px solid var(--li);padding:24px 28px;display:grid;grid-template-rows:auto minmax(0,1fr) auto;gap:16px;overflow:auto}#kde h2{font-size:26px}
+#klis{display:grid;gap:12px;align-content:start}.tem{border:1.5px solid var(--li);border-radius:16px;padding:12px 18px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}.tem div{flex:1 1 120px}.tem b{font-weight:300;font-size:42px;color:var(--co);line-height:1.05;display:block}
+.vac{color:var(--gr);font-size:19px}.dos{display:grid;grid-template-columns:1fr 1fr;gap:12px}.dos button{min-height:66px}
+#casap{grid-template-rows:auto minmax(0,1fr);overflow:hidden}#ccab{padding:24px 28px 14px;display:flex;gap:12px;align-items:center;flex-wrap:wrap}#ccab h1{font-size:32px;margin-right:auto}
+#cnot{overflow:auto;padding:8px 28px 28px;display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:18px;align-content:start;grid-auto-rows:max-content}
+.nt{border:1.5px solid var(--li);border-radius:14px;padding:16px 18px;background:var(--pa);display:grid;gap:10px;font-size:21px;line-height:1.35;overflow-wrap:anywhere}.nt img{width:100%;border-radius:8px}.nt div{display:flex;align-items:center;color:var(--gr);font-size:15px}.nt button{margin-left:auto;min-height:44px;font-size:15px;padding:4px 14px}
+#alarma{position:fixed;inset:0;z-index:15;background:rgba(8,7,6,.92);display:none;place-items:center;padding:20px;text-align:center}#alarma.on{display:grid}#alarma h2{font-size:34px}#alarma .big{font-size:clamp(46px,9vw,110px);font-weight:300;color:var(--co);line-height:1.05;margin:18px 0 34px;overflow-wrap:anywhere}#alarma button{min-height:72px;font-size:21px}
+#lienzo{width:100%;aspect-ratio:16/9;background:#0b0a08;border:1.5px solid var(--li);border-radius:14px;touch-action:none;display:block;max-height:46vh}
+#visitas{position:fixed;inset:0;z-index:4;background:var(--bg);display:none;grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr);gap:4vw;padding:4vh 5vw;overflow:auto;align-items:start}#visitas.on{display:grid}.demo #visitas{top:60px}
+#visitas h1{font-size:clamp(38px,5vw,64px);font-weight:300}#visitas h2{font-size:26px;color:var(--co);margin-bottom:10px}#vwq{width:min(100%,44vh);border-radius:14px;overflow:hidden;margin:18px 0 10px}#vwq svg{display:block}
+.car{display:grid;gap:26px}.car li{padding:9px 0;border-bottom:1px solid var(--li);font-size:20px;display:flex;gap:12px;align-items:center}.car li small{color:var(--gr);font-size:16px}.car ul{list-style:none;margin:0;padding:0}.car li span{flex:1}.car li button{min-height:44px;padding:4px 14px;font-size:15px}
+.dgr{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:16px}.dgr button{border:0;border-radius:8px;padding:0;text-align:left;min-height:0}.dgr b{display:block;font-weight:500;font-size:17px;line-height:1.2;margin-top:8px}.dgr small{color:var(--gr);font-size:15px}
+.ba{display:grid;gap:12px}.ba p{display:flex;gap:10px}.ba p span{margin-left:auto;color:var(--gr);flex:none}.ba i{display:block;height:4px;border-radius:2px;background:var(--co);margin-top:4px}
+@media(max-width:700px){#cocina,#visitas{grid-template-columns:minmax(0,1fr)}#kde{border-left:0;overflow:visible;padding:16px}#ccab{padding:18px 16px 10px}#cnot{padding:8px 16px 20px}#visitas{padding:24px 16px}nav button{font-size:13px;padding:4px 0}nav svg{width:38px!important;height:38px!important;padding:9px!important}nav{padding:6px 2px!important;gap:0!important}}
+</style>
+<section class="scr" id="cocina" aria-label="Cocina">
+<div id="kiz"><h1>Temporizador</h1><div class="dial" id="d-min"></div><div id="kpre"></div></div>
+<div id="kde"><h2>En marcha</h2><div id="klis"></div><div class="dos"><button id="k-rec">¿Qué cocinamos?</button><button id="k-mar">¿Qué vino va?</button></div></div></section>
+<section class="scr" id="casap" aria-label="Casa"><div id="ccab"><h1>Notitas</h1><button id="c-vis">Modo visitas</button><button id="c-dib">Dibujar</button><button id="c-esc" class="go">Escribir</button></div><div id="cnot"></div></section>
+</main></div><div id="visitas"></div><div id="alarma" role="alertdialog"></div>
 
 <style>
 #ov{position:fixed;inset:0;background:rgba(8,7,6,.8);display:none;place-items:center;padding:16px;z-index:10}#ov.on{display:grid}
