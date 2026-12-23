@@ -3,7 +3,7 @@
 Panel de pared para una tablet Android (Galaxy Tab S6): receta de café con diales y control de música WiiM.
 
 - `web/`: la interfaz. **Lo que se publica aquí llega solo a la tablet**, sin reinstalar.
-- `celular/`: página para mandar notas desde el celular (GitHub Pages). Habla con la tablet por ntfy.sh, cifrado de punta a punta; la llave va en el QR y nunca en GitHub.
+- `celular/`: página para mandar notas desde el celular y guardar ahí la copia de seguridad (GitHub Pages, rama `gh-pages`, la actualiza `pagina.sh`). Habla con la tablet por ntfy.sh, cifrado de punta a punta; la llave va en el QR y nunca en GitHub.
 - `android/`: el contenedor nativo (cámara, micrófono, vibración, red local, actualizaciones). Cambiarlo sí exige reinstalar.
 - `pruebas/`: pruebas con un WiiM simulado (Python + Playwright). `ritmo.py`: las líneas siguen el micrófono. `vinilo.py`: seguimiento del disco. `funciones.py`: temporizadores, recetas, maridaje, discos, diario, clima, notas y visitas. `fuentes.py`: cambios entre Spotify y vinilo. `spotify.py`: búsqueda en Spotify y letras (LRCLIB). `celular.py`: notas desde el celular.
 

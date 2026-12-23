@@ -2,14 +2,18 @@
 import subprocess,time,json,threading,queue,re
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 from playwright.sync_api import sync_playwright
-MS=[];SU=[]
+MS=[];SU=[];FI=[]
 class H(BaseHTTPRequestHandler):
   protocol_version='HTTP/1.0'
   def log_message(s,*a):pass
   def h(s,t): s.send_response(200); s.send_header('Access-Control-Allow-Origin','*'); s.send_header('Content-Type',t); s.end_headers()
   def do_POST(s):
-    b=s.rfile.read(int(s.headers['Content-Length'])); assert len(b)<=4096; m={'id':'m%d'%len(MS),'event':'message','topic':s.path[1:],'message':b.decode()}; MS.append(m); [q.put(m) for q in SU]; s.h('application/json'); s.wfile.write(b'{}')
+    b=s.rfile.read(int(s.headers['Content-Length']))
+    if 'filename=' in s.path:
+      assert len(b)<=2000000; FI.append(b); m={'id':'m%d'%len(MS),'event':'message','topic':s.path[1:].split('?')[0],'message':'You received a file: copia.bin','attachment':{'url':'http://localhost:8199/file/%d.bin'%(len(FI)-1)}}; MS.append(m); [q.put(m) for q in SU]; s.h('application/json'); s.wfile.write(json.dumps(m).encode()); return
+    assert len(b)<=4096; m={'id':'m%d'%len(MS),'event':'message','topic':s.path[1:],'message':b.decode()}; MS.append(m); [q.put(m) for q in SU]; s.h('application/json'); s.wfile.write(b'{}')
   def do_GET(s):
+    if s.path.startswith('/file/'): s.h('application/octet-stream'); s.wfile.write(FI[int(s.path[6:].split('.')[0])]); return
     s.h('text/event-stream'); q=queue.Queue(); si=re.search('since=([^&]+)',s.path); i=next((k+1 for k,m in enumerate(MS) if si and m['id']==si[1]),0) if si and si[1]!='1m' else len(MS); [q.put(m) for m in MS[i:]]; SU.append(q)
     try:
       s.wfile.write(b'event: open\ndata: {"event":"open"}\n\n'); s.wfile.flush()
@@ -31,5 +35,12 @@ try:
     for k in range(6): c.mouse.move(q['x']+20,q['y']+20+k*28); c.mouse.down(); [c.mouse.move(q['x']+20+z*16,q['y']+20+k*28+(z%3)*9) for z in range(20)]; c.mouse.up()
     c.click('#en'); w(2500); t.mouse.click(640,30); t.click('#n-casa'); ok('dibujo en partes',t.locator('#cnot img').count()==1); t.screenshot(path='/tmp/tab.png')
     t.goto('about:blank'); c.click('#m-t'); c.fill('#tx','Con la tablet apagada'); c.click('#en'); w(600); ok('queda enviada','Enviada' in c.inner_text('#li')); t.goto(U); w(2500); t.click('#n-casa'); ok('llega al volver, sin repetir','Con la tablet apagada' in t.inner_text('#cnot') and t.locator('.nt').count()==3); ok('el celular se entera','Enviada' not in c.inner_text('#li'))
-    c.locator('#li button').first.click(); w(1500); ok('quitar desde el celular',t.locator('.nt').count()==2); t.click('#c-cel'); t.click('#ce-x'); t.click('#ce-x'); n=len(MS); c.fill('#tx','no'); c.click('#en'); w(1200); ok('desconectar corta',t.locator('.nt').count()==2); print('mensajes usados:',n); ok('sin errores '+str(E),not E)
+    c.locator('#li button').first.click(); w(1500); ok('quitar desde el celular',t.locator('.nt').count()==2); 
+    # copia de seguridad
+    t.evaluate("(()=>{localStorage.casa1v=JSON.stringify([{id:'v1',t:1,name:'Vino <b>uno</b>',type:'Tinto',r:[4],img:'data:image/jpeg;base64,'+'A'.repeat(2600000)}]);localStorage.casa1d=JSON.stringify({discos:[{id:'d1',album:'Disco',artist:'X',veces:[5]}],diario:[{t:9,c:'c',a:'a'}]});const s=JSON.parse(localStorage.casa1);s.sp={id:'',cu:[{a:'SECRETO',r:'SECRETO',e:0,n:'z'}],i:0};localStorage.casa1=JSON.stringify(s)})()"); t.goto(U); w(1500); FI.clear(); c.click('#c-h'); w(4000); ok('copia guardada en el celular','1 vinos, 1 discos, 2 notas' in c.inner_text('#co')); ok('en partes y cifrada',len(FI)==2 and not any(b'Vino' in f for f in FI))
+    with c.expect_download() as dl: c.click('#c-g')
+    j=open(dl.value.path()).read(); ok('archivo sin secretos',dl.value.suggested_filename.startswith('Casa copia 20') and 'SECRETO' not in j and 'ntfy' not in j and json.loads(j)['vinos'][0]['name']=='Vino <b>uno</b>'); open('/tmp/copia.json','w').write(j)
+    t.evaluate("localStorage.casa1v='[]';localStorage.casa1d=JSON.stringify({discos:[{id:'n',album:'Nuevo',artist:'N',veces:[]}],diario:[]})"); t.goto(U); w(1500); c.reload(); w(1500); ok('la copia sigue tras cerrar','1 vinos' in c.inner_text('#co')); c.click('#c-r'); c.click('#c-u'); w(4000); ok('tablet pide confirmar','1 vinos' in t.inner_text('#hoja')); t.screenshot(path='/tmp/res.png'); t.click('#si'); w(400); LS=lambda k:json.loads(t.evaluate(f"localStorage.getItem('{k}')")); ok('restaura sin borrar lo nuevo',len(LS('casa1v'))==1 and {x['album'] for x in LS('casa1d')['discos']}=={'Disco','Nuevo'}); ok('Spotify sigue conectado',LS('casa1')['sp']['cu'][0]['a']=='SECRETO')
+    c.click('#c-r'); c.set_input_files('#c-f','/tmp/copia.json'); w(4000); t.click('#r-t'); t.click('#r-t'); w(400); ok('reemplazar desde archivo',[x['album'] for x in LS('casa1d')['discos']]==['Disco']); c.screenshot(path='/tmp/cel2.png',full_page=True); t.click('#n-casa')
+    t.click('#c-cel'); ok('la tablet anota la copia','Última copia' in t.inner_text('#hoja')); t.click('#ce-x'); t.click('#ce-x'); n=len(MS); c.fill('#tx','no'); c.click('#en'); w(1200); ok('desconectar corta',t.locator('.nt').count()==2); print('mensajes usados:',n); ok('sin errores '+str(E),not E)
 finally: s.kill()

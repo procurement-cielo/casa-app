@@ -614,7 +614,7 @@ async function celLlega(d) {
   if (S.cel) { S.cel.s = d.id; save(); }     // si se corta, sigue desde aquí
 }
 function celHace(o) {
-  if (o.q === 'pide') return celLista(); if (o.q === 'quita') { NT = NT.filter(x => x.id !== o.id); saveN(); rNotas(); return celLista(); } if (o.q !== 'nota' || !o.o) return;
+  if (o.q === 'pide') return celLista(); if (o.q === 'respalda') return daCopia(); if (o.q === 'respok') { S.resp = Date.now(); return save(); } if (o.q === 'restaura') return restaura(o.u); if (o.q === 'quita') { NT = NT.filter(x => x.id !== o.id); saveN(); rNotas(); return celLista(); } if (o.q !== 'nota' || !o.o) return;
   const x = o.o, a = { id: String(x.id).slice(0, 40), t: Math.min(Date.now(), +x.t || Date.now()), de: String(x.de || 'Celular').slice(0, 30) }; if (/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(x.img || '') && x.img.length < 120000) a.img = x.img; else a.txt = String(x.txt || '').slice(0, 280); if (!a.img && !a.txt) return;
   if (!NT.some(z => z.id === a.id)) { NT.unshift(a); if (!saveN()) { NT.shift(); return; } rNotas(); avisaNota(a); } celManda({ q: 'ok', id: a.id }); celLista();
 }
@@ -627,14 +627,41 @@ async function celAbre() {
   e.onerror = () => { celOk = false; e.close(); if (celE === e) { clearTimeout(celR); celR = setTimeout(celAbre, 15000); } };
 }
 let celCola = Promise.resolve();
+
+/* ---------- Copia de seguridad: va cifrada a los celulares y queda guardada en ellos ----------
+   Lleva vinos, discos, diario, notas, bolsas y recetas. Nunca claves, sesiones de Spotify ni Wi-Fi. */
+const RESP_S = ['bags', 'bag', 'rates', 'log', 'dur', 'size', 'style', 'no', 'lugar', 'sinClima', 'vib', 'sound', 'autoId', 'ritmo', 'idle', 'leA'];
+const armaCopia = () => { const s = {}; RESP_S.forEach(k => { if (S[k] !== undefined) s[k] = S[k]; }); return { casa: 1, t: Date.now(), s, vinos: W, discos: D.discos, diario: D.diario, notas: NT }; };
+async function cifraB(u) { const iv = crypto.getRandomValues(new Uint8Array(12)), c = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, celK, u)), r = new Uint8Array(12 + c.length); r.set(iv); r.set(c, 12); return r; }
+async function subeCopia() {
+  const u = await cifraB(new TextEncoder().encode(JSON.stringify(armaCopia()))), P = 1900000, urls = []; for (let i = 0; i < u.length; i += P) { const r = await fetch(`${NTFY}/${S.cel.c}?filename=copia.bin`, { method: 'POST', body: u.slice(i, i + P) }), d = await r.json(); if (!r.ok || !d.attachment) throw new Error('No se pudo subir la copia.'); urls.push(d.attachment.url); } return urls;
+}
+async function bajaCopia(urls) {
+  if (!Array.isArray(urls) || !urls.length || urls.length > 12 || !urls.every(x => String(x).startsWith(NTFY + '/file/'))) throw new Error('Copia inválida.'); const B = []; for (const x of urls) { const r = await fetch(x); if (!r.ok) throw new Error('La copia ya venció. Mándenla otra vez.'); B.push(new Uint8Array(await r.arrayBuffer())); }
+  const n = B.reduce((a, b) => a + b.length, 0), u = new Uint8Array(n); let o = 0; B.forEach(b => { u.set(b, o); o += b.length; }); const d = JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: u.subarray(0, 12) }, celK, u.subarray(12)))); if (d.casa !== 1) throw new Error('Ese archivo no es una copia de Casa.'); return d;
+}
+let respT = 0; async function daCopia() { if (Date.now() - respT < 60000) return; respT = Date.now(); try { celManda({ q: 'copia', u: await subeCopia() }); } catch (e) { respT = 0; celManda({ q: 'copiano' }); } }
+const resumenC = d => `${(d.vinos || []).length} vinos, ${(d.discos || []).length} discos, ${(d.notas || []).length} notas y ${((d.s || {}).bags || []).length} bolsas de café`;
+async function restaura(urls) {
+  let d; try { d = await bajaCopia(urls); } catch (e) { return toast(e.message || 'No pude leer la copia.'); }
+  hoja(`<h2>¿Restaurar esta copia?</h2><p style="font-size:21px">Del ${new Date(d.t).toLocaleString('es-CR', { day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' })}: ${resumenC(d)}.</p><p style="color:var(--gr)">"Agregar lo que falta" conserva todo lo que hay ahora. "Reemplazar todo" deja la tablet como estaba en la copia.</p><div class="row"><button id="no" class="x">Cancelar</button><button id="r-t" class="x">Reemplazar todo</button><button id="si" class="go x">Agregar lo que falta</button></div>`);
+  $('no').onclick = cerrar; $('si').onclick = () => ponCopia(d, false); $('r-t').onclick = () => { if (!$('r-t').dataset.s) { $('r-t').dataset.s = 1; $('r-t').textContent = '¿Seguro? Reemplazar'; return; } ponCopia(d, true); };
+}
+function ponCopia(d, todo) {
+  const L = x => Array.isArray(x) ? x.filter(z => z && typeof z === 'object') : [], une = (a, b, k) => { const v = new Set(a.map(k)); return a.concat(L(b).filter(x => !v.has(k(x)))); }, antes = [W, D, NT, JSON.stringify(S)], id = x => x.id;
+  if (todo) { W = L(d.vinos); D = { discos: L(d.discos), diario: L(d.diario) }; NT = L(d.notas); RESP_S.forEach(k => { if (d.s && d.s[k] !== undefined) S[k] = d.s[k]; }); }
+  else { W = une(W, d.vinos, id); D = { discos: une(D.discos, d.discos, x => claveD(x.album, x.artist)), diario: une(D.diario, d.diario, x => x.t).sort((a, b) => a.t - b.t).slice(-6000) }; NT = une(NT, d.notas, id).sort((a, b) => b.t - a.t); S.bags = une(S.bags, d.s && d.s.bags, id); S.log = une(S.log, d.s && d.s.log, x => x.t).sort((a, b) => b.t - a.t).slice(0, 60); }
+  D.discos.forEach(x => { if (!Array.isArray(x.veces)) x.veces = []; }); if (!S.bags || !S.bags.length) S.bags = base.bags;
+  if (!saveV() || !saveD() || !saveN()) { [W, D, NT] = antes; S = JSON.parse(antes[3]); saveV(); saveD(); saveN(); save(); return cerrar(); } save(); tick(1); cerrar(); rCafe(); rNotas(); rTem(); if (act === 'vinos') rVinos(); traeClima(); celLista(); toast('Copia restaurada.');
+}
 function celular() {
   if (demo) { hoja('<h2>Notas desde el celular</h2><p>En la tablet, aquí sale un código. Al escanearlo, el celular queda conectado y las notitas que manden aparecen en la pared.</p><button id="no" class="go">Listo</button>'); $('no').onclick = cerrar; return; }
   if (!S.cel) {
-    hoja('<h2>Conectar los celulares</h2><p>Van a poder mandar notitas a esta tablet desde donde estén. Viajan cifradas por ntfy.sh, un servicio gratis que no puede leerlas y las borra a las 12 horas.</p><div class="row"><button id="no" class="x">Ahora no</button><button id="si" class="go x">Conectar</button></div>'); $('no').onclick = cerrar;
+    hoja('<h2>Conectar los celulares</h2><p>Van a poder mandar notitas a esta tablet desde donde estén, y cada celular guarda una copia de seguridad de vinos, discos, notas y recetas. Todo viaja cifrado por ntfy.sh, un servicio gratis que no puede leerlo y lo borra en unas horas.</p><div class="row"><button id="no" class="x">Ahora no</button><button id="si" class="go x">Conectar</button></div>'); $('no').onclick = cerrar;
     $('si').onclick = () => { const h = crypto.getRandomValues(new Uint8Array(16)); S.cel = { c: 'casa-' + Array.from(h, x => x.toString(16).padStart(2, '0')).join(''), k: b64(crypto.getRandomValues(new Uint8Array(32))), s: '' }; save(); tick(1); celAbre(); celular(); }; return;
   }
   const q = firmas(), l = CEL + '#' + btoa(unescape(encodeURIComponent(JSON.stringify({ c: S.cel.c, k: S.cel.k, n: q })))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-  hoja(`<h2>Escaneen con cada celular</h2><div id="qrg">${cuadritos(l, '#fff')}</div><p style="text-align:center">Después, en el navegador del celular, elijan "Agregar a pantalla de inicio".</p><p style="color:var(--gr);font-size:16px;text-align:center">Quien escanee este código puede ver y dejar notas. ${celOk ? 'Conectado.' : 'Conectando…'}</p><div class="row"><button id="ce-x" class="x">Desconectar todos</button><button id="no" class="go x">Listo</button></div>`); $('no').onclick = cerrar;
+  hoja(`<h2>Escaneen con cada celular</h2><div id="qrg">${cuadritos(l, '#fff')}</div><p style="text-align:center">Después, en el navegador del celular, elijan "Agregar a pantalla de inicio".</p><p style="color:var(--gr);font-size:16px;text-align:center">Quien escanee este código puede ver y dejar notas. ${celOk ? 'Conectado.' : 'Conectando…'}<br>${S.resp ? 'Última copia de seguridad: ' + new Date(S.resp).toLocaleString('es-CR', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) + '.' : 'Todavía no hay copia de seguridad.'}</p><div class="row"><button id="ce-x" class="x">Desconectar todos</button><button id="no" class="go x">Listo</button></div>`); $('no').onclick = cerrar;
   $('ce-x').onclick = () => { if (!$('ce-x').dataset.s) { $('ce-x').dataset.s = 1; $('ce-x').textContent = '¿Seguro? Desconectar'; return; } S.cel = null; celOk = false; if (celE) celE.close(); celE = null; save(); tick(1); cerrar(); toast('Celulares desconectados.'); };
 }
 $('c-cel').onclick = () => { tick(1); celular(); };
