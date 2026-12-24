@@ -25,7 +25,7 @@ function abre() {
   e.addEventListener('put', m => { const d = JSON.parse(m.data); pon1(d.path, d.data); cambio(); }); e.addEventListener('patch', m => { const d = JSON.parse(m.data); Object.keys(d.data || {}).forEach(k => pon1((d.path === '/' ? '' : d.path) + '/' + k, d.data[k])); cambio(); });
   const corte = () => { e.close(); if (es !== e) return; est('Sin conexión. Reintentando…'); clearTimeout(tCorte); tCorte = setTimeout(abre, 6000); }; e.onerror = corte; e.addEventListener('cancel', corte); e.addEventListener('auth_revoked', corte);
 }
-setInterval(() => { if (es && es.readyState === 1) señal(); }, 60000);
+setInterval(() => { if (es && es.readyState === 1) señal(); if (P && ![...L, ...Object.values(mias)].every(viva)) pinta(); }, 60000);
 /* Tocar un dibujo lo vuelve a formar, trazo por trazo */
 function repite(i, T) {
   const c = document.createElement('canvas'), g = c.getContext('2d'), L = []; c.width = 720; c.height = 405; let r = 0, u = null; T.forEach(t => { for (let k = 0; k < t.length; k += 3) { if (u !== null) r += Math.min(k ? 120 : 350, Math.max(4, t[k + 2] - u)); u = t[k + 2]; L.push([t[k], t[k + 1], r, !k]); } });
@@ -36,18 +36,21 @@ function fila(x, estado) {
   const p = document.createElement('div'); p.append(`${x.de}, ${new Date(x.t).toLocaleString('es-CR', { weekday: 'short', hour: 'numeric', minute: '2-digit' })}${estado ? '. ' + estado : ''}`);
   if (!estado) { const b = document.createElement('button'); b.textContent = 'Quitar'; b.onclick = async () => { b.disabled = true; try { await manda({ q: 'quita', id: x.id }); } catch (e) { b.disabled = false; est(e.message); } }; p.append(b); } d.append(p); return d;
 }
-function pinta() { const e = Object.values(mias); $('li').replaceChildren(...e.map(x => fila(x, 'Enviada')), ...L.map(x => fila(x))); if (!e.length && !L.length) { const p = document.createElement('p'); p.className = 'vac'; p.textContent = 'No hay notitas.'; $('li').append(p); } }
+/* Duran 24 horas. Lo vencido se quita aquí aunque la tablet esté apagada */
+const viva = x => Date.now() - x.t < 864e5;
+function pinta() { L = L.filter(viva); Object.keys(mias).forEach(k => { if (!viva(mias[k])) delete mias[k]; }); const e = Object.values(mias); $('li').replaceChildren(...e.map(x => fila(x, 'Enviada')), ...L.map(x => fila(x))); if (!e.length && !L.length) { const p = document.createElement('p'); p.className = 'vac'; p.textContent = 'No hay notitas. Duran 24 horas y se borran solas.'; $('li').append(p); } }
 /* Copia de seguridad: se guarda sola en este celular, como mucho una vez al día */
 let copia = null, pideC = false; const bd = () => new Promise((ok, no) => { const r = indexedDB.open('casa', 1); r.onupgradeneeded = () => r.result.createObjectStore('c'); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
 const bdUsa = async (modo, f) => { const b = await bd(); return new Promise((ok, no) => { const t = b.transaction('c', modo), q = f(t.objectStore('c')); t.oncomplete = () => { ok(q.result); b.close(); }; t.onerror = t.onabort = () => no(t.error); }); };
-const dice = t => $('co').textContent = t, cuenta = d => `${(d.vinos || []).length} vinos, ${(d.discos || []).length} discos, ${(d.notas || []).length} notas y ${((d.s || {}).bags || []).length} bolsas de café`;
+const dice = t => $('co').textContent = t, cuenta = d => `${(d.vinos || []).length} vinos, ${(d.discos || []).length} discos y ${((d.s || {}).bags || []).length} bolsas de café`;
 const pintaC = () => { $('c-g').hidden = !copia; dice(copia ? `Última copia en este celular: ${new Date(copia.t).toLocaleString('es-CR', { day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' })}. ${cuenta(copia)}.` : 'Este celular todavía no tiene una copia.'); };
 async function pideCopia() { if (pideC) return; pideC = true; dice('Pidiendo la copia a la tablet…'); setTimeout(() => { if (pideC) { pideC = false; pintaC(); } }, 60000); try { await manda({ q: 'respalda' }); } catch (e) { pideC = false; pintaC(); } }
 async function recibe() {
-  try { const c = await nube('copia'), p = c && (Array.isArray(c.p) ? c.p : Object.values(c.p || {})); if (!p || p.length !== c.n) throw 0; const d = await abreO(p.join('')); if (d.casa !== 1) throw 0; await bdUsa('readwrite', s => { if (copia) s.put(copia, 'antes'); return s.put(d, 'ultima'); }); copia = d; pideC = false; pintaC(); }
+  try { const c = await nube('copia'), p = c && (Array.isArray(c.p) ? c.p : Object.values(c.p || {})); if (!p || p.length !== c.n) throw 0; const d = await abreO(p.join('')); if (d.casa !== 1) throw 0; delete d.notas; await bdUsa('readwrite', s => { if (copia) s.put(copia, 'antes'); return s.put(d, 'ultima'); }); copia = d; pideC = false; pintaC(); }
   catch (e) { pideC = false; cU = 0; dice('No se pudo guardar la copia en este celular. Prueben "Hacer ahora".'); }
 }
 async function mandaCopia(d) {
+  delete d.notas;
   $('c-op').hidden = true; dice('Mandando la copia a la tablet…'); try { const x = await cifra(d), p = []; for (let i = 0; i < x.length; i += 2400000) p.push(x.slice(i, i + 2400000)); await nube('rest', 'PUT', { n: p.length, p }); await manda({ q: 'restaura' }); dice('Listo. Confirmen en la tablet.'); }
   catch (e) { dice('No se pudo mandar. Prueben de nuevo.'); }
 }
@@ -77,7 +80,7 @@ async function arranca() {
   if (!P) { est(APP ? 'Falta conectar. Escaneen el código de la tablet con la cámara; en la página que se abre, toquen "Pasar a la app Casa".' : 'Para conectar este celular, abran Casa en la tablet, toquen "Celular" y escaneen el código.'); return; }
   P.n = (P.n || []).filter(z => typeof z === 'string'); if (!location.hash) history.replaceState(null, '', location.search + '#' + lee('casa-par'));   // así el ícono de inicio guarda la conexión
   llave = await crypto.subtle.importKey('raw', de64(P.k), 'AES-GCM', false, ['encrypt', 'decrypt']); $('app').hidden = false; $('yo').hidden = P.n.length < 2;
-  $('yo').replaceChildren(...P.n.map((n, i) => { const b = document.createElement('button'); b.textContent = 'Soy ' + n; b.setAttribute('aria-pressed', i === quien); b.onclick = () => { quien = i; pon('casa-yo', i); soy(); [...$('yo').children].forEach((c, j) => c.setAttribute('aria-pressed', j === i)); }; return b; })); pinta(); try { copia = await bdUsa('readonly', s => s.get('ultima')); if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => { }); } catch (e) { } pintaC(); abre(); soy();
+  $('yo').replaceChildren(...P.n.map((n, i) => { const b = document.createElement('button'); b.textContent = 'Soy ' + n; b.setAttribute('aria-pressed', i === quien); b.onclick = () => { quien = i; pon('casa-yo', i); soy(); [...$('yo').children].forEach((c, j) => c.setAttribute('aria-pressed', j === i)); }; return b; })); pinta(); try { copia = await bdUsa('readonly', s => s.get('ultima')); for (const k of ['ultima', 'antes']) { const z = await bdUsa('readonly', s => s.get(k)); if (z && z.notas) { delete z.notas; await bdUsa('readwrite', s => s.put(z, k)); if (k === 'ultima') copia = z; } } if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => { }); } catch (e) { } pintaC(); abre(); soy();
   if (APP) { $('c-g').style.display = $('c-a').style.display = 'none'; if (RAP) { document.body.classList.add('rap'); $('yo').classList.toggle('ya', lee('casa-yo') !== null); $('en').textContent = 'Mandar'; modo(RAP === 'd'); if (RAP === 't') setTimeout(() => { $('tx').focus(); APP.teclado(); }, 350); } }
   else if (/Android/i.test(navigator.userAgent)) { $('ap').hidden = false; $('ap').onclick = () => { location.href = 'casa-celular://par' + location.hash; }; }
 }

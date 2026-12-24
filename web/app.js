@@ -743,11 +743,15 @@ async function ponLugar(n) {
 
 /* ---------- Notitas ---------- */
 let NT = []; try { NT = JSON.parse(localStorage.getItem('casa1n') || '[]'); } catch (e) { }
+/* Las notitas duran 24 horas y se borran para siempre: de la tablet, de la nube y de los celulares. No van en la copia de seguridad */
+const DIA = 864e5, viva = x => Date.now() - x.t < DIA;
+if (!demo && !NT.every(viva)) { NT = NT.filter(viva); try { localStorage.setItem('casa1n', JSON.stringify(NT)); } catch (e) { } }
+function venceN() { if (demo || NT.every(viva)) return; NT = NT.filter(viva); saveN(); rNotas(); celLista(); galInicia(); }
 const saveN = () => { if (demo) return true; try { localStorage.setItem('casa1n', JSON.stringify(NT)); return true; } catch (e) { toast('No queda espacio en la tablet.'); return false; } };
 const cuandoN = t => new Date(t).toLocaleString('es-CR', { weekday: 'short', hour: 'numeric', minute: '2-digit' });
 const cuerpoN = x => /^data:image\/png/.test(x.img || '') ? `<img alt="Dibujo" src="${esc(x.img)}">` : `<span>${esc(x.txt)}</span>`;
 function rNotas() {
-  $('cnot').innerHTML = NT.length ? NT.map(x => `<div class="nt">${cuerpoN(x)}<div>${esc(x.de)}, ${esc(cuandoN(x.t))}<button data-q="${esc(x.id)}">Quitar</button></div></div>`).join('') : '<p class="vac" style="grid-column:1/-1">No hay notitas. La última que dejen se ve también en el cuadro.</p>';
+  $('cnot').innerHTML = NT.length ? NT.map(x => `<div class="nt">${cuerpoN(x)}<div>${esc(x.de)}, ${esc(cuandoN(x.t))}<button data-q="${esc(x.id)}">Quitar</button></div></div>`).join('') : '<p class="vac" style="grid-column:1/-1">No hay notitas. Cada una dura 24 horas y se borra sola.</p>';
   const u = NT[0]; $('nota').hidden = !u; if (u) $('nota').innerHTML = `${/^data/.test(u.img || '') ? cuerpoN(u) : `<span>${esc(u.txt.length > 90 ? u.txt.slice(0, 88) + '…' : u.txt)}</span>`}<small>${esc(u.de)}${NT.length > 1 ? `, y ${NT.length - 1} más` : ''}</small>`;
 }
 $('nota').onclick = () => { tick(1); ir('casa'); }; $('cnot').onclick = e => { const q = e.target.dataset.q; if (q) { tick(1); NT = NT.filter(x => x.id !== q); saveN(); rNotas(); celLista(); } };
@@ -784,13 +788,14 @@ const b64 = u => { let s = ''; for (let i = 0; i < u.length; i += 8192) s += Str
 let celK = null, celE = null, celOk = false, celR = 0, celL = 0, celT = 0; const vistos = [], AHORA = { '.sv': 'timestamp' };
 const nube = async (ruta, met, dato) => { const r = await fetch(`${NUBE}/casa/${S.cel.c}${ruta && '/' + ruta}.json`, met ? { method: met, body: dato === undefined ? undefined : JSON.stringify(dato) } : {}); if (!r.ok) throw new Error(r.status === 401 ? 'La base de datos está cerrada. Revisen las reglas en Firebase.' : 'No se pudo conectar.'); return r.status === 204 ? null : r.json(); };
 const cifraO = async o => b64(await cifraB(new TextEncoder().encode(JSON.stringify(o)))), abreO = async t => { const u = de64(t); return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: u.subarray(0, 12) }, celK, u.subarray(12)))); };
-const celLista = () => { clearTimeout(celL); if (S.cel && !demo) celL = setTimeout(async () => { try { if (celK) await nube('e', 'PATCH', { v: AHORA, l: await cifraO(NT.slice(0, 12).map(x => ({ id: x.id, t: x.t, de: x.de, txt: x.txt, img: x.img, tr: x.tr }))) }); } catch (e) { } }, 700); };
+const celLista = () => { clearTimeout(celL); if (S.cel && !demo) celL = setTimeout(async () => { try { if (celK) await nube('e', 'PATCH', { v: AHORA, l: await cifraO(NT.filter(viva).slice(0, 12).map(x => ({ id: x.id, t: x.t, de: x.de, txt: x.txt, img: x.img, tr: x.tr }))) }); } catch (e) { } }, 700); };
 async function celLlega(k, d) {
   if (vistos.includes(k) || !S.cel) return; vistos.push(k); if (vistos.length > 200) vistos.shift(); let o = null; try { o = await abreO(d.x); } catch (e) { }
   if (o) await celHace(o); try { await nube('m/' + k, 'DELETE'); } catch (e) { }
 }
 function celHace(o) {
   if (o.q === 'clave' && o.y) { if (ponYt(o.y)) toast('Clave de YouTube guardada.'); return; } if (o.q === 'clave') { if (ponClaveG(o.g)) toast('Clave de Gemini guardada. Ya pueden pedir cosas con el micrófono.'); return; } if (o.q === 'libera') { libera(String(o.de || '').slice(0, 30)); return; } if (o.q === 'respalda') return daCopia(true); if (o.q === 'restaura') return restaura(); if (o.q === 'quita') { NT = NT.filter(x => x.id !== o.id); saveN(); rNotas(); return celLista(); } if (o.q !== 'nota' || !o.o) return;
+  if (Date.now() - (+o.o.t || 0) >= DIA && o.o.t) return;
   const x = o.o, a = { id: String(x.id).slice(0, 40), t: Math.min(Date.now(), +x.t || Date.now()), de: String(x.de || 'Celular').slice(0, 30) }; if (/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(x.img || '') && x.img.length < 120000) { a.img = x.img; const z = trazosOk(x.tr); if (z) a.tr = z; } else { a.txt = String(x.txt || '').slice(0, 280); const te = ritmoOk(x.te, a.txt); if (te) a.te = te; } if (!a.img && !a.txt) return; (S.celU || (S.celU = {}))[a.de] = Date.now(); save();
   if (!NT.some(z => z.id === a.id)) { NT.unshift(a); if (!saveN()) { NT.shift(); return; } rNotas(); avisaNota(a); } celLista();
 }
@@ -803,20 +808,20 @@ async function celAbre() {
   const corte = () => { celOk = false; e.close(); if (celE === e) { clearTimeout(celR); celR = setTimeout(celAbre, 15000); } }; e.onerror = corte; e.addEventListener('cancel', corte); e.addEventListener('auth_revoked', corte);
 }
 /* Señal de vida cada 10 minutos y copia sola una vez al día */
-function celLate() { if (demo || !S.cel || !celOk || !celK) return; if (Date.now() - celT > 600000) { celT = Date.now(); nube('e/v', 'PUT', AHORA).catch(() => { }); } if (Date.now() - (S.resp || 0) > 20 * 36e5 && Date.now() - respT > 1800000) daCopia(); }
+function celLate() { if (demo || !S.cel || !celOk || !celK) return; if (Date.now() - celT > 600000) { celT = Date.now(); nube('e/v', 'PUT', AHORA).catch(() => { }); } if (Date.now() - (S.resp || 0) > 20 * 36e5 && Date.now() - respT > 1800000 || !S.copN && Date.now() - respT > 120000) daCopia(); }
 let celCola = Promise.resolve();
 
 /* ---------- Copia de seguridad: se sube cifrada una vez al día y cada celular guarda la suya ----------
-   Lleva vinos, discos, diario, notas, bolsas y recetas. Nunca claves, sesiones de Spotify ni Wi-Fi. */
+   Lleva vinos, discos, diario, bolsas y recetas. Nunca notitas (vencen a las 24 horas), claves, sesiones de Spotify ni Wi-Fi. */
 const RESP_S = ['bags', 'bag', 'rates', 'log', 'dur', 'size', 'style', 'no', 'lugar', 'sinClima', 'vib', 'sound', 'autoId', 'ritmo', 'idle', 'leA', 'oreja', 'frase', 'gal', 'desp', 'despN', 'nin', 'molino', 'durH', 'rut', 'subPM', 'subM'];
-const armaCopia = () => { const s = {}; RESP_S.forEach(k => { if (S[k] !== undefined) s[k] = S[k]; }); return { casa: 1, t: Date.now(), s, vinos: W, discos: D.discos, diario: D.diario, notas: NT }; };
+const armaCopia = () => { const s = {}; RESP_S.forEach(k => { if (S[k] !== undefined) s[k] = S[k]; }); return { casa: 1, t: Date.now(), s, vinos: W, discos: D.discos, diario: D.diario }; };
 async function cifraB(u) { const iv = crypto.getRandomValues(new Uint8Array(12)), c = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, celK, u)), r = new Uint8Array(12 + c.length); r.set(iv); r.set(c, 12); return r; }
 const TROZO = 2400000, juntaC = async d => { const p = d && (Array.isArray(d.p) ? d.p : Object.values(d.p || {})); if (!p || !p.length || p.length > 30 || p.length !== d.n) throw new Error('La copia llegó incompleta. Prueben de nuevo.'); const o = await abreO(p.join('')); if (o.casa !== 1) throw new Error('Ese archivo no es una copia de Casa.'); return o; };
 let respT = 0; async function daCopia(ya) {
   if (!S.cel || !celK || Date.now() - respT < (ya ? 15000 : 60000)) return; respT = Date.now();
-  try { const o = armaCopia(), x = await cifraO(o), p = []; for (let i = 0; i < x.length; i += TROZO) p.push(x.slice(i, i + TROZO)); await nube('copia', 'PUT', { t: o.t, n: p.length, p }); await nube('e/c', 'PUT', o.t); S.resp = Date.now(); save(); } catch (e) { if (ya) nube('e/c', 'PUT', -Date.now()).catch(() => { }); }
+  try { const o = armaCopia(), x = await cifraO(o), p = []; for (let i = 0; i < x.length; i += TROZO) p.push(x.slice(i, i + TROZO)); await nube('copia', 'PUT', { t: o.t, n: p.length, p }); await nube('e/c', 'PUT', o.t); S.resp = Date.now(); S.copN = 1; save(); } catch (e) { if (ya) nube('e/c', 'PUT', -Date.now()).catch(() => { }); }
 }
-const resumenC = d => `${(d.vinos || []).length} vinos, ${(d.discos || []).length} discos, ${(d.notas || []).length} notas y ${((d.s || {}).bags || []).length} bolsas de café`;
+const resumenC = d => `${(d.vinos || []).length} vinos, ${(d.discos || []).length} discos y ${((d.s || {}).bags || []).length} bolsas de café`;
 async function restaura() {
   let d; try { d = await juntaC(await nube('rest')); nube('rest', 'DELETE').catch(() => { }); } catch (e) { return toast(e.message || 'No pude leer la copia.'); }
   hoja(`<h2>¿Restaurar esta copia?</h2><p style="font-size:21px">Del ${new Date(d.t).toLocaleString('es-CR', { day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' })}: ${resumenC(d)}.</p><p style="color:var(--gr)">"Agregar lo que falta" conserva todo lo que hay ahora. "Reemplazar todo" deja la tablet como estaba en la copia.</p><div class="row"><button id="no" class="x">Cancelar</button><button id="r-t" class="x">Reemplazar todo</button><button id="si" class="go x">Agregar lo que falta</button></div>`);
@@ -824,15 +829,15 @@ async function restaura() {
 }
 function ponCopia(d, todo) {
   const L = x => Array.isArray(x) ? x.filter(z => z && typeof z === 'object') : [], une = (a, b, k) => { const v = new Set(a.map(k)); return a.concat(L(b).filter(x => !v.has(k(x)))); }, antes = [W, D, NT, JSON.stringify(S)], id = x => x.id;
-  if (todo) { W = L(d.vinos); D = { discos: L(d.discos), diario: L(d.diario) }; NT = L(d.notas); RESP_S.forEach(k => { if (d.s && d.s[k] !== undefined) S[k] = d.s[k]; }); }
-  else { W = une(W, d.vinos, id); D = { discos: une(D.discos, d.discos, x => claveD(x.album, x.artist)), diario: une(D.diario, d.diario, x => x.t).sort((a, b) => a.t - b.t).slice(-6000) }; NT = une(NT, d.notas, id).sort((a, b) => b.t - a.t); S.bags = une(S.bags, d.s && d.s.bags, id); S.log = une(S.log, d.s && d.s.log, x => x.t).sort((a, b) => b.t - a.t).slice(0, 60); }
+  if (todo) { W = L(d.vinos); D = { discos: L(d.discos), diario: L(d.diario) }; RESP_S.forEach(k => { if (d.s && d.s[k] !== undefined) S[k] = d.s[k]; }); }
+  else { W = une(W, d.vinos, id); D = { discos: une(D.discos, d.discos, x => claveD(x.album, x.artist)), diario: une(D.diario, d.diario, x => x.t).sort((a, b) => a.t - b.t).slice(-6000) }; S.bags = une(S.bags, d.s && d.s.bags, id); S.log = une(S.log, d.s && d.s.log, x => x.t).sort((a, b) => b.t - a.t).slice(0, 60); }
   D.discos.forEach(x => { if (!Array.isArray(x.veces)) x.veces = []; }); if (!S.bags || !S.bags.length) S.bags = base.bags;
   if (!saveV() || !saveD() || !saveN()) { [W, D, NT] = antes; S = JSON.parse(antes[3]); saveV(); saveD(); saveN(); save(); return cerrar(); } save(); tick(1); cerrar(); rCafe(); rNotas(); rTem(); if (act === 'vinos') rVinos(); traeClima(); celLista(); toast('Copia restaurada.');
 }
 function celular() {
   if (demo) { hoja('<h2>Notas desde el celular</h2><p>En la tablet, aquí sale un código. Al escanearlo, el celular queda conectado y las notitas que manden aparecen en la pared.</p><button id="no" class="go">Listo</button>'); $('no').onclick = cerrar; return; }
   if (!S.cel) {
-    hoja('<h2>Conectar los celulares</h2><p>Van a poder mandar notitas a esta tablet desde donde estén, y ver lo que hay en la pared. Además, una vez al día se guarda sola una copia de seguridad de vinos, discos, notas y recetas. Todo viaja cifrado: la llave está solo en esta tablet y en los celulares que escaneen el código.</p><div class="row"><button id="no" class="x">Ahora no</button><button id="si" class="go x">Conectar</button></div>'); $('no').onclick = cerrar;
+    hoja('<h2>Conectar los celulares</h2><p>Van a poder mandar notitas a esta tablet desde donde estén, y ver lo que hay en la pared. Además, una vez al día se guarda sola una copia de seguridad de vinos, discos y recetas. Todo viaja cifrado: la llave está solo en esta tablet y en los celulares que escaneen el código.</p><div class="row"><button id="no" class="x">Ahora no</button><button id="si" class="go x">Conectar</button></div>'); $('no').onclick = cerrar;
     $('si').onclick = () => { const h = crypto.getRandomValues(new Uint8Array(16)); S.cel = { c: 'casa-' + Array.from(h, x => x.toString(16).padStart(2, '0')).join(''), k: b64(crypto.getRandomValues(new Uint8Array(32))) }; S.resp = 0; respT = 0; save(); tick(1); celAbre(); celular(); }; return;
   }
   const q = firmas(), l = CEL + '#' + btoa(unescape(encodeURIComponent(JSON.stringify({ c: S.cel.c, k: S.cel.k, n: q })))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -1215,7 +1220,7 @@ function visitas(on) {
 
 /* ---------- Latido de estas funciones y datos de ejemplo ---------- */
 function cadaSegundo(n) {
-  if (n % 10 === 0) { avisoCafe(); celLate(); }
+  if (n % 10 === 0) { avisoCafe(); venceN(); celLate(); }
   const ya = S.timers.filter(t => t.fin <= Date.now()); if (ya.length) suenaTem(ya); if (S.timers.length || n % 20 === 0) rTem(); anota(); if (S.lugar && Date.now() - climaT > (clima ? 10 : 5) * 60000) traeClima();
 }
 function ejemplos() {
@@ -1401,7 +1406,7 @@ setInterval(oyeCocina, 30);
 const cv = $('cv'), cx = cv.getContext('2d'), quieto = matchMedia('(prefers-reduced-motion:reduce)').matches; let lastD = 0, punto = .775;
 /* ---------- Galería: sin música ni café, las notitas se forman solas en el cuadro, se quedan un rato y sigue otra. Al final de la vuelta, el reloj ---------- */
 const gal = { i: 0, fase: '', t: 0, id: '', L: null, listo: false }, gc = $('gcv'), gx = gc.getContext('2d'), QUEDA = 40000;
-const galNotas = () => NT.filter((x, i) => !i || Date.now() - x.t < 21 * 864e5).slice(0, 8), galInicia = () => { gal.i = 0; gal.fase = ''; };
+const galNotas = () => (demo ? NT : NT.filter(viva)).slice(0, 8), galInicia = () => { gal.i = 0; gal.fase = ''; };
 /* Ritmo del dibujo: el real, sin las pausas largas y siempre entre 2 y 9 segundos */
 function galTiempos(T) { const L = []; let r = 0, u = null; T.forEach(t => { for (let i = 0; i < t.length; i += 3) { if (u !== null) r += clamp(t[i + 2] - u, 4, i ? 120 : 350); u = t[i + 2]; L.push([t[i], t[i + 1], r, i === 0]); } }); const k = clamp(r, 2000, 9000) / (r || 1); L.forEach(p => p[2] *= k); return L; }
 function galPinta(ini, fin) {                     // dibuja la parte del trazo entre dos momentos

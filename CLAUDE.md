@@ -4,6 +4,7 @@ Panel de pared para una tablet Android (Galaxy Tab S6): receta de café con dial
 
 - `web/`: la interfaz. **Lo que se publica aquí llega solo a la tablet**, sin reinstalar.
 - `web/video.html`: el video musical. Corre en otra ventana nativa (`tvAbre`, `tvDi`, `tvFuera`; versión nativa 6), con otro origen y sin `Nat`: YouTube nunca debe cargarse en la página principal, porque ahí tendría el puente.
+- Las notitas duran 24 horas (`viva`, `venceN`): se borran de la tablet, la nube y los celulares, y no van en la copia de seguridad.
 - `celular/`: también aloja los tonos que mantienen despiertos los parlantes (`*.wav`). Página para mandar notas desde el celular y guardar ahí la copia de seguridad (GitHub Pages, rama `gh-pages`, la actualiza `pagina.sh`). Habla con la tablet por Firebase Realtime Database (proyecto casa-7c25c, de Stephan), cifrado de punta a punta; la llave va en el QR y nunca en GitHub. ntfy.sh no sirve: rechaza lo que se publica desde otras páginas.
 - `celular-app/`: app Android del celular (id `casa.celular`): abre la página de `celular/` y le agrega widget, ventanita rápida y avisos cada 15 min. La arma `./construir-celular.sh`. En iPhone se usa la página.
 - `android/`: el contenedor nativo (cámara, micrófono, vibración, red local, Bluetooth, actualizaciones). Cambiarlo sí exige reinstalar.
