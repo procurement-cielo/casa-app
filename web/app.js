@@ -1580,10 +1580,16 @@ function shabat(v, la, lo) { const s = new Date(v.getFullYear(), v.getMonth(), v
 
 /* Qué toca ahora: null si no es Shabat. Con café en la Ninja o visitas, el cuadro manda */
 const ENC = 3600, APAGA = 180; let velP = 0, velK = '', velH = null, velas = null, velT = 0, velD = 0;
+function horasSh(d) { const w = d.getDay(), L = S.lugar && Number.isFinite(+S.lugar.la) ? S.lugar : { la: 9.93, lo: -84.08 }, k = d.toDateString() + L.la + L.lo; if (k !== velK) { velK = k; velH = shabat(new Date(d.getFullYear(), d.getMonth(), d.getDate() - (w === 6 ? 1 : 0)), +L.la, +L.lo); } return velH; }
+/* El viernes, desde 8 horas antes, cuenta hacia atrás hasta que prenden las velas */
+const FALTA = 8 * 36e5; function rFalta() {
+  const d = new Date(Date.now()), e = $('shf'); let f = 0; if (!demo && S.velas !== false && d.getDay() === 5) f = horasSh(d).entra - d; const si = f > 0 && f <= FALTA; if (e.hidden === si) e.hidden = !si; if (!si) return;
+  const s = Math.ceil(f / 1000), z = n => String(n).padStart(2, '0'); $('shf-n').textContent = `${Math.floor(s / 3600)}:${z(Math.floor(s / 60) % 60)}:${z(s % 60)}`; $('shf-h').textContent = `para Shabat, ${velH.entra.getHours()}:${z(velH.entra.getMinutes())}`; e.classList.toggle('ya', s <= 1800);
+}
 function hayVelas() {
   if (B || S.vis) return null; const a = Date.now(); if (velP) { const e = (a - velP) / 1000; if (e < 60) return { seg: e, dur: 22, r: 1 - e / 70, x: Math.max(0, (e - 46) / 13) }; velP = 0; }
-  if (demo || S.velas === false) return null; const d = new Date(a), w = d.getDay(); if (w !== 5 && w !== 6) return null; const L = S.lugar && Number.isFinite(+S.lugar.la) ? S.lugar : { la: 9.93, lo: -84.08 }, k = d.toDateString() + L.la + L.lo;
-  if (k !== velK) { velK = k; velH = shabat(new Date(d.getFullYear(), d.getMonth(), d.getDate() - (w === 6 ? 1 : 0)), +L.la, +L.lo); } const { entra, sale } = velH; if (!(a >= +entra) || !(a < +sale + APAGA * 1000)) return null;
+  if (demo || S.velas === false) return null; const d = new Date(a), w = d.getDay(); if (w !== 5 && w !== 6) return null;
+  const { entra, sale } = horasSh(d); if (!(a >= +entra) || !(a < +sale + APAGA * 1000)) return null;
   return { seg: (a - entra) / 1000, dur: ENC, r: Math.max(.03, 1 - (a - entra) / (sale - entra)), x: Math.max(0, (a - sale) / 1000 / APAGA) };
 }
 function rVelas() {
@@ -1628,7 +1634,7 @@ function muestra(s) { document.body.classList.toggle('encu', s === 'cuadro'); ['
 $('p-cafe').onclick = () => { tick(1); ir('cafe'); }; $('mus').onclick = $('cen').onclick = () => { if (M.st === 'play') ir('musica'); else if (B) ir('cafe'); };
 ['pointerdown', 'keydown'].forEach(t => addEventListener(t, () => { ult = Date.now(); document.body.classList.remove('quieto'); brillo(); }, true));
 let n = 0; setInterval(() => {
-  n++; rVelas(); if (n % 15 === 0) despiertos(); vidTic(); if (n % 20 === 0) rutHora(); reloj(); atiende(); sigueVinilo(); cadaSegundo(n); if (act === 'video' && tocando) ult = Math.max(ult, Date.now() - 60000); if (act === 'letra') { if (tocando) ult = Math.max(ult, Date.now() - 60000); traeLetra(); } else if (S.frase && tocando && !document.hidden && (act === 'cuadro' || act === 'musica')) traeLetra(); document.body.classList.toggle('quieto', (act === 'cuadro' || (act === 'letra' || act === 'video') && tocando) && Date.now() - ult > 15000); if (M.st === 'play' && M.len) { M.pos = Math.min(M.len, M.pos + 1000); if (demo) rMus(); }
+  n++; rVelas(); rFalta(); if (n % 15 === 0) despiertos(); vidTic(); if (n % 20 === 0) rutHora(); reloj(); atiende(); sigueVinilo(); cadaSegundo(n); if (act === 'video' && tocando) ult = Math.max(ult, Date.now() - 60000); if (act === 'letra') { if (tocando) ult = Math.max(ult, Date.now() - 60000); traeLetra(); } else if (S.frase && tocando && !document.hidden && (act === 'cuadro' || act === 'musica')) traeLetra(); document.body.classList.toggle('quieto', (act === 'cuadro' || (act === 'letra' || act === 'video') && tocando) && Date.now() - ult > 15000); if (M.st === 'play' && M.len) { M.pos = Math.min(M.len, M.pos + 1000); if (demo) rMus(); }
   if (n % (act === 'musica' || act === 'letra' || act === 'video' ? 2 : 5) === 0 && !demo) poll(); if (n % 20 === 0) brillo(); aplicaSiPuede();
   if (N && n > 3600 && new Date().getHours() === 4 && M.st !== 'play' && !B) location.reload();   // refresco diario de madrugada
   if (act !== 'cuadro' && !$('ov').classList.contains('on') && !$('listo').classList.contains('on') && Date.now() - ult > (act === 'musica' && M.st === 'play' && !dVol.held && !dSub.held ? 30000 : S.idle * 60000)) ir('cuadro');
