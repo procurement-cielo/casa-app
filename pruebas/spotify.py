@@ -34,4 +34,12 @@ try:
     for exp in ('Date.now()+9e6','0'):
       g=p.chromium.launch().new_page(viewport={'width':1280,'height':800}); g.set_default_timeout(7000); g.on('pageerror',lambda e:E.append(str(e))); g.add_init_script(M+C.replace('EXP',exp)); g.goto('http://localhost:8200/'); w=g.wait_for_timeout; ev=g.evaluate; w(400); g.click('#n-musica'); g.click('#m-bu'); w(600)
       g.locator('.dgr button',has_text='Mía').click(); w(400); g.click('#lt-p'); w(300); ok('avisa con qué cuenta','cuenta de Uno' in g.inner_text('#toast') and not g.locator('#hoja').is_visible()); w(700); z=[x for x in ev('REQ') if '/player/play?' in x[1]]; s1=ev('JSON.parse(localStorage.casa1).sp'); ok('suena con esa cuenta',len(z)==1 and z[0][3]!='Bearer DOS' and s1['i']==1 and s1['cu'][1]['a']=='DOS' and s1['cu'][0]['n']=='Uno'); w(3500); g.click('#n-musica'); w(900); g.click('#m-bu'); w(900); ev("(()=>{const F=window.fetch;window.fetch=async(u,o={})=>String(u).includes('/player')&&o.method=='PUT'?{ok:false,status:404,json:async()=>({})}:F(u,o)})()"); g.click('#lt-p'); w(2500); ok('si no puede, lo explica','cuenta de Uno' in g.inner_text('#hoja') and 'privada de Dos' in g.inner_text('#hoja')); ok('sin errores',not E)
+    # una cuenta suena en el carro: no se la corta
+    for i in (0,1):
+      Q=C.replace('EXP','Date.now()+9e6').replace('i:1',f'i:{i}')+"window.CARRO=true;const F2=window.fetch;window.fetch=async(u,o={})=>/me\\/player$/.test(String(u))&&(o.method||'GET')=='GET'?{ok:true,status:200,json:async()=>CARRO&&o.headers.Authorization=='Bearer UNO'?{is_playing:true,device:{id:'car',name:'Mi carro'}}:null}:F2(u,o);"
+      g=p.chromium.launch().new_page(viewport={'width':1280,'height':800}); g.set_default_timeout(7000); g.on('pageerror',lambda e:E.append(str(e))); g.add_init_script(M+Q); g.goto('http://localhost:8200/'); w=g.wait_for_timeout; ev=g.evaluate; w(400); g.click('#n-musica'); g.click('#m-bu'); w(600); g.locator('.dgr button',has_text='Mía').click(); w(400); g.click('#lt-p'); w(900); pl=lambda:[x for x in ev('REQ') if '/player/play?' in x[1]]; ok('no corta lo del carro (%d)'%i,not pl() and 'Mi carro' in g.inner_text('#hoja')); g.screenshot(path=f'/tmp/fu{i}.png')
+      if i==0: g.click('#f-s'); w(900); ok('salvo que lo pidan',len(pl())==1)
+      else:
+        ev('LOG.length=0'); g.click('#f-l'); w(4200); L=[x for x in ev('LOG') if 'switchmode' in x]; ok('deja libre el WiiM %s'%L,L==['setPlayerCmd:switchmode:line-in','setPlayerCmd:switchmode:wifi'] and 'quedó libre' in g.inner_text('#toast'))
+    ok('sin errores '+str(E),not E)
 finally: s.kill()

@@ -408,7 +408,7 @@ async function aSpotify() {
 /* El WiiM salió de Spotify (vinilo, tono) o se le cortó la sesión: se retoma con la cuenta. Si Spotify ya no recuerda qué sonaba, va lo último que se oyó */
 async function retomaSp() {
   toast('Retomando Spotify…'); try {
-    const d = await spDonde() || await spDespierta(true); if (!d) return false; const va = async (u, b) => spApi(u, { method: 'PUT', ...(b ? { body: JSON.stringify(b) } : {}) }, 0, d.c), u = '/me/player/play?device_id=' + d.e.id;
+    let d = await spDonde(); const fu = await spAfuera(d); if (fu) { toast(`${fu.c.n} está escuchando en ${fu.en}. Elijan qué poner, y con cuál cuenta.`); ir('spot'); return true; } d = d || await spDespierta(true); if (!d) return false; const va = async (u, b) => spApi(u, { method: 'PUT', ...(b ? { body: JSON.stringify(b) } : {}) }, 0, d.c), u = '/me/player/play?device_id=' + d.e.id;
     try { await va(u); } catch (x) { if (![403, 404, 502].includes(x.st)) throw x; const h = ((await spApi('/me/player/recently-played?limit=1', {}, 0, d.c)) || {}).items || [], z = h[0]; if (!z) return false; const uri = z.context && /:(playlist|album|artist):/.test(z.context.uri || '') ? { context_uri: z.context.uri } : { uris: [z.track.uri] }; await va('/me/player', { device_ids: [d.e.id], play: false }).catch(() => { }); await pausa(1000); await va(u, uri); }
     $('toast').hidden = true; setTimeout(poll, 1200); setTimeout(poll, 3000); return true;
   } catch (e) { return false; }
@@ -790,7 +790,7 @@ async function celLlega(k, d) {
   if (o) await celHace(o); try { await nube('m/' + k, 'DELETE'); } catch (e) { }
 }
 function celHace(o) {
-  if (o.q === 'clave' && o.y) { if (ponYt(o.y)) toast('Clave de YouTube guardada.'); return; } if (o.q === 'clave') { if (ponClaveG(o.g)) toast('Clave de Gemini guardada. Ya pueden pedir cosas con el micrófono.'); return; } if (o.q === 'respalda') return daCopia(true); if (o.q === 'restaura') return restaura(); if (o.q === 'quita') { NT = NT.filter(x => x.id !== o.id); saveN(); rNotas(); return celLista(); } if (o.q !== 'nota' || !o.o) return;
+  if (o.q === 'clave' && o.y) { if (ponYt(o.y)) toast('Clave de YouTube guardada.'); return; } if (o.q === 'clave') { if (ponClaveG(o.g)) toast('Clave de Gemini guardada. Ya pueden pedir cosas con el micrófono.'); return; } if (o.q === 'libera') { libera(String(o.de || '').slice(0, 30)); return; } if (o.q === 'respalda') return daCopia(true); if (o.q === 'restaura') return restaura(); if (o.q === 'quita') { NT = NT.filter(x => x.id !== o.id); saveN(); rNotas(); return celLista(); } if (o.q !== 'nota' || !o.o) return;
   const x = o.o, a = { id: String(x.id).slice(0, 40), t: Math.min(Date.now(), +x.t || Date.now()), de: String(x.de || 'Celular').slice(0, 30) }; if (/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(x.img || '') && x.img.length < 120000) { a.img = x.img; const z = trazosOk(x.tr); if (z) a.tr = z; } else { a.txt = String(x.txt || '').slice(0, 280); const te = ritmoOk(x.te, a.txt); if (te) a.te = te; } if (!a.img && !a.txt) return; (S.celU || (S.celU = {}))[a.de] = Date.now(); save();
   if (!NT.some(z => z.id === a.id)) { NT.unshift(a); if (!saveN()) { NT.shift(); return; } rNotas(); avisaNota(a); } celLista();
 }
@@ -882,10 +882,24 @@ async function spSuena(d, body, mz) {
   if (d.c === spC()) $('toast').hidden = true; else toast(`Suena con la cuenta de ${d.c.n}.`); setTimeout(poll, 1200); setTimeout(poll, 3000); if (act === 'spot') ir('musica');
   for (let i = 0; i < 3; i++) { await pausa(900); try { if (+JSON.parse(await wi('getPlayerStatus')).mute !== 1) break; await wi('setPlayerCmd:mute:0'); } catch (x) { } }     // si eligieron algo, que se oiga
 }
+/* ¿Esa cuenta está sonando en otra parte (el carro, los audífonos)? Spotify solo deja una a la vez: ponerla aquí la corta allá */
+async function spFuera(c, e) { try { const q = await spApi('/me/player', {}, 0, c); return q && q.is_playing && q.device && !(e && q.device.id === e.id) ? q.device.name || 'otro equipo' : ''; } catch (x) { return ''; } }
+async function spAfuera(d) { for (const c of d ? [d.c] : sp().cu) { const en = await spFuera(c, d && d.e); if (en) return { c, en }; } return null; }
+/* Suelta la sesión de Spotify del WiiM (cambiar de entrada la corta), para que otro celular lo tome sin unirse a un Jam */
+let liberando = false; async function libera(quien) {
+  if (demo) return toast('En la tablet, esto deja libre el WiiM.'); if (liberando) return; liberando = true; toast('Dejando libre el WiiM…');
+  try { if (M.st === 'play') await wi('setPlayerCmd:pause').catch(() => { }); await wi('setPlayerCmd:switchmode:line-in'); await pausa(2500); await wi('setPlayerCmd:switchmode:wifi'); await pausa(800); M.title = M.artist = M.album = M.art = ''; S.spP = 1; save(); poll(); toast(`El WiiM quedó libre${quien ? ' para ' + quien : ''}. Elíjanlo ahora en Spotify, en el celular.`); return true; } catch (e) { toast('El WiiM no respondió.'); return false; } finally { liberando = false; }
+}
+function avisaFuera(f, body, mz) {
+  $('toast').hidden = true; const yo = spC(), otras = sp().cu.filter(c => c !== f.c);
+  if (f.c !== yo) { hoja(`<h2>${esc(f.c.n)} está escuchando en otra parte</h2><p style="font-size:21px">El WiiM tiene esa cuenta, y suena en ${esc(f.en)}. Si pongo algo aquí, se le corta allá.</p><p style="color:var(--gr)">Para usar la de ${esc(yo.n)}: dejen libre el WiiM y elíjanlo en Spotify, en ese celular. Después de esa vez, la tablet ya lo usa con esa cuenta.</p><div class="row"><button id="no" class="x">Cancelar</button><button id="f-l" class="go x">Dejar libre el WiiM</button></div>`); $('f-l').onclick = () => { tick(1); cerrar(); libera(yo.n); }; }
+  else { hoja(`<h2>Esta cuenta suena en otra parte</h2><p style="font-size:21px">${esc(yo.n)} está escuchando en ${esc(f.en)}. Si pongo algo aquí, se le corta allá.</p><div class="row"><button id="no" class="x">Cancelar</button><button id="f-s" class="x">Poner igual</button>${otras.map(c => `<button class="go x" data-c="${sp().cu.indexOf(c)}">Usar la de ${esc(c.n)}</button>`).join('')}</div>`); $('f-s').onclick = () => { cerrar(); spPone(body, mz, true); }; $('hoja').querySelectorAll('[data-c]').forEach(b => b.onclick = () => { sp().i = +b.dataset.c; save(); cerrar(); spPone(body, mz); }); }
+  $('no').onclick = cerrar;
+}
 let spYa = false;
-async function spPone(body, mz) {
+async function spPone(body, mz, igual) {
   if (spYa) return; spYa = true; tick(1); toast('Poniendo…'); try {
-    let d = await spDonde(); if (!d) { if (M.st !== 'play') { toast('Despertando el WiiM…'); d = await spDespierta(); } }
+    let d = await spDonde(); const fu = igual ? null : await spAfuera(d); if (fu) return avisaFuera(fu, body, mz); if (!d) { if (M.st !== 'play') { toast('Despertando el WiiM…'); d = await spDespierta(); } }
     if (!d) { hoja(`<h2>Spotify no ve el WiiM</h2><p style="font-size:21px">En el celular, con la cuenta de ${esc(spC().n)}, abran Spotify, toquen el ícono de dispositivos y elijan el WiiM. Después vuelvan a intentar aquí.</p>${favSp() ? '' : '<p style="color:var(--gr)">Para que Casa pueda despertarlo sola: guarden una playlist de Spotify como Preset en la app WiiM Home.</p>'}<button id="no" class="go">Listo</button>`); $('toast').hidden = true; $('no').onclick = cerrar; return; }
     try { await spSuena(d, body, mz); } catch (x) {       // va con la cuenta que tenga el WiiM; solo se detiene si esa no puede abrirlo
       if (d.c === spC() || (x.st !== 403 && x.st !== 404)) throw x;
@@ -944,7 +958,7 @@ async function mezclaLt(v) {
 }
 async function rSpot() {
   spV = null;
-  const c = spC(), n = ++spN; $('sp-cu').innerHTML = sp().cu.map((x, i) => `<button data-i="${i}" aria-pressed="${i === sp().i}">${esc(x.n)}</button>`).join('') + (c && sp().cu.length < 3 ? '<button data-i="mas">Otra cuenta</button>' : ''); $('sp-q').hidden = !c; $('sp-ab').hidden = !(N && N.abre);
+  const c = spC(), n = ++spN; $('sp-cu').innerHTML = sp().cu.map((x, i) => `<button data-i="${i}" aria-pressed="${i === sp().i}">${esc(x.n)}</button>`).join('') + (c && sp().cu.length < 3 ? '<button data-i="mas">Otra cuenta</button>' : '') + (c ? '<button data-i="lib">Dejar libre el WiiM</button>' : ''); $('sp-q').hidden = !c; $('sp-ab').hidden = !(N && N.abre);
   if (demo) { $('sp-l').innerHTML = spSec('Resultados de ejemplo', spFilas([1, 2, 3, 4].map(i => ({ name: 'Canción de ejemplo ' + i, artists: [{ name: 'Artista de ejemplo' }] })), 'track')) + spSec('Sus playlists', spFilas(['Domingo lento', 'Cena', 'Para bailar', 'Café'].map(x => ({ name: x, owner: { display_name: 'Ejemplo' } })), 'playlist')); $('sp-q').hidden = false; return; }
   if (!c) {
     $('sp-l').innerHTML = !N.entrar ? '<p class="vac">Para conectar Spotify hay que instalar la versión más nueva de la app una vez.</p>' : !spId() ? '<div style="display:grid;gap:16px;max-width:620px"><p style="font-size:21px">Falta el Client ID de Spotify, que se saca una vez en developer.spotify.com.</p><input id="sp-id" maxlength="40" placeholder="Client ID" autocomplete="off"><button id="sp-gu" class="go">Guardar</button></div>' : '<div style="display:grid;gap:16px;max-width:620px"><p style="font-size:21px">Entren una vez con su cuenta Premium. Se abre el navegador y después vuelve solo aquí.</p><button id="sp-en" class="go">Entrar a Spotify</button></div>';
@@ -970,7 +984,7 @@ function encola(x) {
   E.addEventListener('pointerup', () => suelta(true)); E.addEventListener('pointercancel', () => suelta(false)); }
 let spD = 0; $('sp-q').oninput = () => { spQ = $('sp-q').value; clearTimeout(spD); spD = setTimeout(rSpot, 450); }; $('sp-q').onkeydown = e => { if (e.key === 'Enter') { $('sp-q').blur(); clearTimeout(spD); rSpot(); } };
 $('sp-vo').onclick = () => { tick(1); if (spV) { const y = spV.desde; return rSpot().then(() => { $('sp-l').scrollTop = y; }); } ir('musica'); }; $('sp-ab').onclick = () => { tick(1); if (!N.abre()) toast('Spotify no está instalado en esta tablet.'); };
-$('sp-cu').onclick = e => { const i = e.target.dataset.i; if (i == null) return; tick(1); if (i === 'mas') return spEntrar(); if (+i === sp().i) { const b = e.target; if (b.dataset.s) { sp().cu.splice(+i, 1); sp().i = 0; save(); rSpot(); } else { b.dataset.s = 1; b.textContent = '¿Salir de esta cuenta?'; setTimeout(rSpot, 4000); } return; } sp().i = +i; save(); rSpot(); };
+$('sp-cu').onclick = e => { const i = e.target.dataset.i; if (i == null) return; tick(1); if (i === 'mas') return spEntrar(); if (i === 'lib') return libera(); if (+i === sp().i) { const b = e.target; if (b.dataset.s) { sp().cu.splice(+i, 1); sp().i = 0; save(); rSpot(); } else { b.dataset.s = 1; b.textContent = '¿Salir de esta cuenta?'; setTimeout(rSpot, 4000); } return; } sp().i = +i; save(); rSpot(); };
 $('sp-l').onclick = async e => {
   if (Date.now() - desT < 350) return; const l = e.target.closest('[data-l]'); if (spV && l) return ponLt(spV, +l.dataset.l);
   const a = e.target.closest('[data-s]'), z = a && spI[a.dataset.s]; if (!z) return; if (spI[a.dataset.s] && spI[a.dataset.s].t !== 'track') { tick(1); return abreLista(spI[a.dataset.s].t, spI[a.dataset.s].x); } if (demo) return toast('En la tablet, esto suena en el WiiM.');
