@@ -37,6 +37,7 @@ if (!S.limpio) {                                  // una sola vez: la versión 1
   Object.keys(S.durH || {}).forEach(k => { S.durH[k] = S.durH[k].slice(0, 1); (S.dur || (S.dur = {}))[k] = S.durH[k][0][0]; });
   try { localStorage.setItem('casa1', JSON.stringify(S)); } catch (e) { }
 }
+if (S.desp && !S.despB) S.despN = Math.min(S.despN || 1, 2); S.despB = 1;      // tono nuevo, que se oye un poco más: se empieza más abajo
 if (S.limpio < 2) { S.limpio = 2; S.desp = 0; }      // el primer método volvía a poner la música: apagado hasta probar el nuevo
 let B = S.brew || null;
 const bag = () => S.bags.find(b => b.id === S.bag) || S.bags[0];
@@ -472,8 +473,9 @@ async function toca(f, ms) {
   } finally { tonoYa = false; }
 }
 /* Lo que cuenta es la señal que llega a los Kanto: con el WiiM en volumen bajo, el mismo tono llega mucho más débil y no lo notan. Por eso se elige el archivo según el volumen */
-const NIV = { fino: [-34, -25, -16, -9, -3], bajo: [-41, -32, -23, -14] };
-function tonoDe(n) { const s = n > 4 ? 'bajo' : 'fino', L = NIV[s], q = (n > 4 ? -41 : L[n - 1]) + Math.max(0, 60 - (M.vol || 0)) * .6; let k = 0; L.forEach((x, i) => { if (Math.abs(x - q) < Math.abs(L[k] - q)) k = i; }); return s + (k + 1); }
+// Los Kanto están por Bluetooth, que recorta lo más agudo: por eso 15 kHz y no 18
+const NIV = { agudo: [-40, -32, -25, -18, -12], bajo: [-41, -32, -23, -14] };
+function tonoDe(n) { const s = n > 4 ? 'bajo' : 'agudo', L = NIV[s], q = (n > 4 ? -41 : L[n - 1]) + Math.max(0, 60 - (M.vol || 0)) * .6; let k = 0; L.forEach((x, i) => { if (Math.abs(x - q) < Math.abs(L[k] - q)) k = i; }); return s + (k + 1); }
 const CADA = 5 * 60000, TDUR = 10600;
 async function despiertos() {
   if (M.st === 'play') { ultSon = Date.now(); return; } if (demo || !S.desp || !M.on || !enRed() || reanudando || spYa || Date.now() - ultSon < CADA) return; ultSon = Date.now();
@@ -481,7 +483,7 @@ async function despiertos() {
   S.despR = { t: Date.now(), r: r.slice(0, 40), ok, v: M.vol }; S.despL = [S.despR, ...(S.despL || [])].slice(0, 8); save();
 }
 function parlantes() {
-  const R = S.despR; hoja(`<h2>Parlantes despiertos</h2><p>Si no hay música, cada 5 minutos el WiiM toca un sonidito para que los parlantes no se duerman. No tiene graves, así que no mueve el subwoofer.</p>${S.desp ? `<div class="row">${['No', 'Sí'].map((x, i) => `<button class="x" data-d="${i}" aria-pressed="${!!S.desp === !!i}">${x}</button>`).join('')}</div><p style="font-size:21px">Nivel ${S.despN || 1} de 5${(S.despN || 1) === 5 ? ', una nota muy bajita' : ', un tono tan agudo que casi nadie lo oye'}.</p><div class="row"><button id="pa-b" class="x" ${(S.despN || 1) < 2 ? 'disabled' : ''}>Se oye: bajar</button><button id="pa-m" class="x" ${(S.despN || 1) > 4 ? 'disabled' : ''}>Se durmieron igual: subir</button></div><div class="row"><button id="pa-r" class="go x">Escuchar el sonido real</button></div>
+  const R = S.despR; hoja(`<h2>Parlantes despiertos</h2><p>Si no hay música, cada 5 minutos el WiiM toca un sonidito para que los parlantes no se duerman. No tiene graves, así que no mueve el subwoofer.</p>${S.desp ? `<div class="row">${['No', 'Sí'].map((x, i) => `<button class="x" data-d="${i}" aria-pressed="${!!S.desp === !!i}">${x}</button>`).join('')}</div><p style="font-size:21px">Nivel ${S.despN || 1} de 5${(S.despN || 1) === 5 ? ', una nota muy bajita' : ', un tono muy agudo, casi no se oye'}.</p><div class="row"><button id="pa-b" class="x" ${(S.despN || 1) < 2 ? 'disabled' : ''}>Se oye: bajar</button><button id="pa-m" class="x" ${(S.despN || 1) > 4 ? 'disabled' : ''}>Se durmieron igual: subir</button></div><div class="row"><button id="pa-r" class="go x">Escuchar el sonido real</button></div>
   <p style="color:var(--gr)">${R ? 'Últimos: ' + (S.despL || [R]).slice(0, 4).map(x => `${new Date(x.t).toLocaleTimeString('es-CR', { hour: 'numeric', minute: '2-digit' })} ${x.ok || /^ok/i.test(x.r) ? 'sonó' : 'falló'}`).join(', ') + '. ' : ''}En vinilo no se puede. Volumen del WiiM: ${M.vol}${M.vol < 50 ? '. Está bajo: suban el WiiM a 60 o 70 y bajen los Kanto, así les llega más señal' : ''}.</p><p style="color:var(--gr)">Lo mejor es apagarlo en los Kanto: con su control, dejen presionado Bass Reset 5 segundos. Si la luz parpadea una vez, ya no se duermen, hasta que los desenchufen.</p><button id="pa-p">Probar con dos notas que sí se oyen</button>` : '<p style="font-size:21px">Primero hay que probarlo. Pongan la música en pausa y toquen el botón: tienen que oírse dos notas, sin que vuelva la música.</p><button id="pa-p" class="go">Probar</button>'}<button id="no">Cerrar</button>`);
   $('no').onclick = cerrar; $('hoja').querySelectorAll('[data-d]').forEach(b => b.onclick = () => { S.desp = +b.dataset.d; tick(1); save(); parlantes(); }); [['pa-b', -1], ['pa-m', 1]].forEach(x => { if ($(x[0])) $(x[0]).onclick = () => { S.despN = clamp((S.despN || 1) + x[1], 1, 5); ultSon = Date.now(); tick(1); save(); parlantes(); }; });
   if ($('pa-r')) $('pa-r').onclick = async () => { tick(1); if (demo) return; const b = $('pa-r'); b.disabled = true; b.textContent = 'Sonando ahora…'; try { await toca(tonoDe(S.despN || 1), TDUR); ultSon = Date.now(); toast('Listo, ese era.'); } catch (e) { toast(e.message === 'Está sonando música.' ? 'Pongan la música en pausa primero.' : e.message === 'Está en vinilo.' ? 'Pasen primero a Spotify y Wi-Fi.' : 'El WiiM no respondió.'); } if ($('pa-r')) parlantes(); };
