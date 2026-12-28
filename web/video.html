@@ -1,6 +1,6 @@
 <!DOCTYPE html><html><head><meta charset="utf-8"><meta name="referrer" content="strict-origin-when-cross-origin"><style>
 html,body{margin:0;height:100%;background:transparent;overflow:hidden;user-select:none;-webkit-user-select:none}
-#v,#v>*{position:absolute;inset:0}#v{overflow:hidden;background:#000}#v.cir{border-radius:50%}#v.cir #mar,#v.cir #osd{display:none}#v.cir #vid{background:radial-gradient(ellipse at 30% 16%,rgba(255,255,255,.16),rgba(255,255,255,0) 36%),radial-gradient(circle at center,rgba(0,0,0,0) 48%,rgba(0,0,0,.72) 71%)}#caja{background:#000;overflow:hidden;will-change:transform}
+#v,#v>*{position:absolute;inset:0}#v>*{pointer-events:none}#v{overflow:hidden;background:#000}#v.cir{border-radius:50%}#v.cir #mar,#v.cir #osd{display:none}#v.cir #vid{background:radial-gradient(ellipse at 30% 16%,rgba(255,255,255,.16),rgba(255,255,255,0) 36%),radial-gradient(circle at center,rgba(0,0,0,0) 48%,rgba(0,0,0,.72) 71%)}#caja{background:#000;overflow:hidden;will-change:transform}
 /* El video se pide chiquito y se agranda: YouTube manda menos calidad, carga antes y se ve como tele vieja */
 #im{position:absolute;left:50%;top:50%;width:448px;height:252px;filter:contrast(1.2) saturate(1.5) brightness(1.03) sepia(.17) hue-rotate(-9deg) blur(.55px)}#im.rgb{filter:url(#rgb) contrast(1.25) saturate(1.7) blur(.5px)}#im.gris{filter:grayscale(1) contrast(1.35) blur(.6px)}#im.raro{filter:hue-rotate(75deg) saturate(2.1) contrast(1.15) blur(.7px)}
 #p,iframe{position:absolute;inset:0;width:100%;height:100%;border:0;pointer-events:none}
@@ -16,8 +16,10 @@ html,body{margin:0;height:100%;background:transparent;overflow:hidden;user-selec
 #v.apa #luz{animation:lu .95s ease-out forwards}@keyframes lu{0%,40%{opacity:0;transform:scale(1,.02)}52%{opacity:1;transform:scale(1.5,.03)}74%{opacity:1;transform:scale(.16,.05)}84%{opacity:.8;transform:scale(.4,.22)}100%{opacity:0;transform:scale(1.7,1)}}
 #v.apa #es,#v.apa #lin,#v.apa #ton,#v.apa #banda,#v.apa #osd,#v.apa #azul{visibility:hidden}
 #v.pre #caja,#v.pre #es{animation:pre .32s ease-out}@keyframes pre{0%{transform:scale(1,.006);filter:brightness(5)}100%{transform:none;filter:none}}
+#atr{left:5.6%!important;top:6.6%!important;right:auto!important;bottom:auto!important;width:64px;height:64px;border-radius:50%;box-sizing:border-box;border:1.5px solid rgba(255,255,255,.28);background:rgba(0,0,0,.62);display:grid;place-items:center;opacity:0;pointer-events:none;transition:opacity .3s}#atr svg{width:30px;height:30px;fill:none;stroke:#d8d3c8;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;margin-left:-3px}#v.ma #atr{opacity:1;pointer-events:auto}#v.ma #o1{visibility:hidden}#v.cir #atr{display:none}
 </style></head><body><svg width="0" height="0" style="position:absolute"><filter id="rgb" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB"><feColorMatrix in="SourceGraphic" values="1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0" result="r"/><feOffset in="r" dx="7" result="r2"/><feColorMatrix in="SourceGraphic" values="0 0 0 0 0 0 1 0 0 0 0 0 1 0 0 0 0 0 1 0" result="c"/><feOffset in="c" dx="-5" result="c2"/><feBlend in="r2" in2="c2" mode="screen"/></filter></svg>
 <div id="v"><div id="caja"><div id="im"><div id="p"></div></div></div><div id="ton"></div><div id="azul"></div><canvas id="es" width="240" height="180"></canvas><div id="ras"></div><div id="banda"></div><div id="osd"><b id="o1"></b><b id="o2"></b><b id="o3"></b><b id="o4"></b><b id="o5"></b></div><div id="lin"></div><div id="luz"></div><div id="vid"></div>
+<div id="atr"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></div>
 <svg id="mar" viewBox="0 0 400 300" preserveAspectRatio="none"><path fill="#000" fill-rule="evenodd" d="M0 0H400V300H0ZM22 9Q200 -3 378 9Q391 10 393 24Q403 150 393 276Q391 290 378 291Q200 303 22 291Q9 290 7 276Q-3 150 7 24Q9 10 22 9Z"/><path fill="none" stroke="#fff" stroke-opacity=".09" stroke-width="1.6" vector-effect="non-scaling-stroke" d="M22 9Q200 -3 378 9Q391 10 393 24Q403 150 393 276Q391 290 378 291Q200 303 22 291Q9 290 7 276Q-3 150 7 24Q9 10 22 9Z"/></svg></div>
 <script>
 // Vive en una ventana aparte, sin acceso a la casa ni a las claves. Casa llama a tic() cada segundo y recibe cómo va.
@@ -27,21 +29,22 @@ var md='nieve',cargar=0,tv0=0,apaga0=0,X={},toca0=false,vol=null,volT=0,ini=0,gT
 /* Sin subtítulos: YouTube los prende solo cuando el video va sin sonido. Se apagan al cargarse y se revisa cada tanto, porque a veces vuelven */
 var ccT=0;function sinCC(){ccT=Date.now();['captions','cc'].forEach(function(k){try{P.setOption(k,'track',{})}catch(e){}try{P.unloadModule(k)}catch(e){}})}
 function onYouTubeIframeAPIReady(){P=new YT.Player('p',{width:448,height:252,playerVars:{autoplay:1,mute:1,controls:0,playsinline:1,rel:0,disablekb:1,fs:0,iv_load_policy:3,cc_load_policy:0,origin:location.origin},events:{onReady:function(){listo=true;P.mute();sinCC()},onApiChange:sinCC,onStateChange:function(e){if(e.data===1||e.data===3)sinCC()},onError:function(e){er=e.data}}})}
-var ani='',cir=false,toq=0;function clase(a){ani=a;V.className=(cir?'cir ':'')+a}
+var ani='',cir=false,toq=0;function clase(a){ani=a;V.className=(cir?'cir ':'')+(ma?'ma ':'')+a}
+var ma=false,atr=0;document.getElementById('atr').addEventListener('pointerdown',function(){atr=Date.now()});
 addEventListener('pointerdown',function(){toq=Date.now()});
 function estado(){if(!listo||cargar||!id)return -2;try{var g=P.getVideoData&&P.getVideoData();if(g&&g.video_id&&g.video_id!==id)return -1}catch(e){}return P.getPlayerState()}
 function tic(v,t,toca,x){
-  var n=Date.now();X=x||{};toca0=toca;if(!!X.cir!==cir){cir=!!X.cir;clase(ani);mide()}if(X.vol!=null&&X.vol!==vol){if(vol!=null)volT=n+2200;vol=X.vol}
-  if(v!==id){if(md!=='nieve'||id)apaga();id=v;er=0;tv0=0;cargar=v?n+(apaga0>n?520:0):0;if(!v&&listo)try{P.stopVideo()}catch(e){}return JSON.stringify({id:id,s:-1,toq:toq})}
-  if(!listo)return JSON.stringify({id:id,s:-2,toq:toq});if(!v)return JSON.stringify({id:'',s:-2,toq:toq});
-  if(cargar){if(n<cargar)return JSON.stringify({id:id,s:-1,toq:toq});cargar=0;salto=n;P.mute();P.loadVideoById({videoId:v,startSeconds:Math.max(0,t),suggestedQuality:'small'});return JSON.stringify({id:id,s:-1,toq:toq})}
+  var n=Date.now();X=x||{};toca0=toca;if(!!X.cir!==cir){cir=!!X.cir;clase(ani);mide()}if(!!X.ma!==ma){ma=!!X.ma;clase(ani)}if(X.vol!=null&&X.vol!==vol){if(vol!=null)volT=n+2200;vol=X.vol}
+  if(v!==id){if(md!=='nieve'||id)apaga();id=v;er=0;tv0=0;cargar=v?n+(apaga0>n?520:0):0;if(!v&&listo)try{P.stopVideo()}catch(e){}return JSON.stringify({id:id,s:-1,toq:toq,atr:atr})}
+  if(!listo)return JSON.stringify({id:id,s:-2,toq:toq,atr:atr});if(!v)return JSON.stringify({id:'',s:-2,toq:toq,atr:atr});
+  if(cargar){if(n<cargar)return JSON.stringify({id:id,s:-1,toq:toq,atr:atr});cargar=0;salto=n;P.mute();P.loadVideoById({videoId:v,startSeconds:Math.max(0,t),suggestedQuality:'small'});return JSON.stringify({id:id,s:-1,toq:toq,atr:atr})}
   var s=P.getPlayerState(),d=P.getDuration()||0,c=P.getCurrentTime()||0;
   if(!P.isMuted())P.mute();if(s===1&&Date.now()-ccT>(tv0&&Date.now()-tv0<12000?900:4000))sinCC();
   if(!toca){if(s===1)P.pauseVideo()}
   else if(d&&t>d-1){if(s===1)P.pauseVideo()}
   else{if((s===2||s===5||s===0)&&t>=0)P.playVideo();}
   meta={t:t,n:n,ve:toca&&!(d&&t>d-1)};
-  return JSON.stringify({id:id,s:s,d:d,c:c,er:er,toq:toq})
+  return JSON.stringify({id:id,s:s,d:d,c:c,er:er,toq:toq,atr:atr})
 }
 /* Apagado de tubo: la imagen se aplasta en una raya, la raya se junta en el centro y la luz se abre hacia los lados */
 function apaga(){var n=Date.now();if(apaga0>n)return;apaga0=n+950;fin();md='apa';clase('apa');setTimeout(function(){clase('pre');md='nieve';pinta();setTimeout(function(){if(ani==='pre')clase('')},340)},950)}
