@@ -24,7 +24,9 @@ html,body{margin:0;height:100%;background:transparent;overflow:hidden;user-selec
 // Todo lo de tele vieja (nieve, líneas, fallas, apagado) pasa aquí, porque esta ventana va por encima de Casa.
 var $=function(i){return document.getElementById(i)},P=null,listo=false,id='',er=0,salto=0,V=$('v'),im=$('im'),es=$('es');
 var md='nieve',cargar=0,tv0=0,apaga0=0,X={},toca0=false,vol=null,volT=0,ini=0,gT=0,azar=Math.random;
-function onYouTubeIframeAPIReady(){P=new YT.Player('p',{width:448,height:252,playerVars:{autoplay:1,mute:1,controls:0,playsinline:1,rel:0,disablekb:1,fs:0,iv_load_policy:3,origin:location.origin},events:{onReady:function(){listo=true;P.mute()},onError:function(e){er=e.data}}})}
+/* Sin subtítulos: YouTube los prende solo cuando el video va sin sonido. Se apagan al cargarse y se revisa cada tanto, porque a veces vuelven */
+var ccT=0;function sinCC(){ccT=Date.now();['captions','cc'].forEach(function(k){try{P.setOption(k,'track',{})}catch(e){}try{P.unloadModule(k)}catch(e){}})}
+function onYouTubeIframeAPIReady(){P=new YT.Player('p',{width:448,height:252,playerVars:{autoplay:1,mute:1,controls:0,playsinline:1,rel:0,disablekb:1,fs:0,iv_load_policy:3,cc_load_policy:0,origin:location.origin},events:{onReady:function(){listo=true;P.mute();sinCC()},onApiChange:sinCC,onStateChange:function(e){if(e.data===1||e.data===3)sinCC()},onError:function(e){er=e.data}}})}
 var ani='',cir=false,toq=0;function clase(a){ani=a;V.className=(cir?'cir ':'')+a}
 addEventListener('pointerdown',function(){toq=Date.now()});
 function estado(){if(!listo||cargar||!id)return -2;try{var g=P.getVideoData&&P.getVideoData();if(g&&g.video_id&&g.video_id!==id)return -1}catch(e){}return P.getPlayerState()}
@@ -34,7 +36,7 @@ function tic(v,t,toca,x){
   if(!listo)return JSON.stringify({id:id,s:-2,toq:toq});if(!v)return JSON.stringify({id:'',s:-2,toq:toq});
   if(cargar){if(n<cargar)return JSON.stringify({id:id,s:-1,toq:toq});cargar=0;salto=n;P.mute();P.loadVideoById({videoId:v,startSeconds:Math.max(0,t),suggestedQuality:'small'});return JSON.stringify({id:id,s:-1,toq:toq})}
   var s=P.getPlayerState(),d=P.getDuration()||0,c=P.getCurrentTime()||0;
-  if(!P.isMuted())P.mute();
+  if(!P.isMuted())P.mute();if(s===1&&Date.now()-ccT>(tv0&&Date.now()-tv0<12000?900:4000))sinCC();
   if(!toca){if(s===1)P.pauseVideo()}
   else if(d&&t>d-1){if(s===1)P.pauseVideo()}
   else{if((s===2||s===5||s===0)&&t>=0)P.playVideo();}
