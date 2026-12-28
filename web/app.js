@@ -412,7 +412,7 @@ function rBarM(t, a, art, play, v) {
   if (barArt !== art) { barArt = art; $('rb-c').style.backgroundImage = /^(https?:|data:image)/.test(art) ? `url("${art.replace(/["\\\n]/g, '')}")` : ''; } barra();
 }
 function barra() {
-  const c = document.body.classList, hay = demo || !!S.ip, enc = ['ov', 'listo', 'alarma', 'visitas'].some(i => $(i).classList.contains('on')), pan = hay && act !== 'cuadro' && act !== 'musica'; c.toggle('barp', pan); c.toggle('barv', hay && (enc || pan || act === 'cuadro' && c.contains('shb'))); c.toggle('bare', hay && enc);
+  const c = document.body.classList, hay = (demo || !!S.ip) && !CAL, enc = ['ov', 'listo', 'alarma', 'visitas'].some(i => $(i).classList.contains('on')), pan = hay && act !== 'cuadro' && act !== 'musica'; c.toggle('barp', pan); c.toggle('barv', hay && (enc || pan || act === 'cuadro' && c.contains('shb'))); c.toggle('bare', hay && enc);
 }
 ['ov', 'listo', 'alarma', 'visitas'].forEach(i => new MutationObserver(barra).observe($(i), { attributes: true, attributeFilter: ['class'] })); new MutationObserver(barra).observe(document.body, { attributes: true, attributeFilter: ['class'] });
 function rBar() {
@@ -478,9 +478,58 @@ const NIV = { agudo: [-40, -32, -25, -18, -12], bajo: [-41, -32, -23, -14] };
 function tonoDe(n) { const s = n > 4 ? 'bajo' : 'agudo', L = NIV[s], q = (n > 4 ? -41 : L[n - 1]) + Math.max(0, 60 - (M.vol || 0)) * .6; let k = 0; L.forEach((x, i) => { if (Math.abs(x - q) < Math.abs(L[k] - q)) k = i; }); return s + (k + 1); }
 const CADA = 5 * 60000, TDUR = 10600;
 async function despiertos() {
-  if (M.st === 'play') { ultSon = Date.now(); return; } if (demo || !S.desp || !M.on || !enRed() || reanudando || spYa || Date.now() - ultSon < CADA) return; ultSon = Date.now();
+  if (M.st === 'play') { ultSon = Date.now(); return; } if (demo || CAL || !S.desp || !M.on || !enRed() || reanudando || spYa || Date.now() - ultSon < CADA) return; ultSon = Date.now();
   let r = '', ok = 0; try { r = String(await toca(tonoDe(S.despN || 1), TDUR)); ok = /^ok/i.test(r) ? 1 : 0; } catch (e) { r = e.message || 'sin respuesta'; } if (!ok) ultSon = Date.now() - CADA + 60000;   // si falló, otra vez en un minuto
   S.despR = { t: Date.now(), r: r.slice(0, 40), ok, v: M.vol }; S.despL = [S.despR, ...(S.despL || [])].slice(0, 8); save();
+}
+/* ---------- Volumen de los parlantes ----------
+   Los Kanto no dicen en cuánto están. El máximo sí se puede repetir: se suben a tope y se bajan contando toques. Desde ahí manda solo el WiiM */
+let CAL = null; const V_TOPE = 80, V_BAJO = 10;
+const calVol = v => { M.vol = v; volHold = Date.now(); if (!dVol.held) dVol.set(v); if (demo) return Promise.resolve(); return wi('setPlayerCmd:vol:' + v).catch(() => toast('El WiiM no respondió.')); };
+const kanTxt = () => S.kan ? `máximo menos ${S.kan.n} ${S.kan.n === 1 ? 'toque' : 'toques'}` : 'sin fijar';
+function volumenes() {
+  const K = S.kan; hoja(`<h2 id="vk">Volumen de los parlantes</h2><div class="li"><button disabled>WiiM<br><small>${M.on || demo ? `Ahora en ${M.vol}` : 'No responde'}${K ? `. Tu volumen de siempre: ${K.v}` : ''}</small></button>${K ? '<button id="vk-v">Volver al mío</button>' : ''}</div><div class="li"><button disabled>Kanto<br><small>${K ? `Los dejaste en ${kanTxt()}, el ${new Date(K.t).toLocaleDateString('es-CR', { day: 'numeric', month: 'long' })}` : 'Todavía sin fijar'}</small></button>${K ? '<button id="vk-m">Alguien los movió</button>' : ''}</div>
+  <p>Los Kanto no avisan en cuánto están. Se dejan fijos una vez y después todo se maneja con el WiiM. Toma unos 3 minutos y hace falta el control de los Kanto.</p><div class="row"><button id="no" class="x">Cerrar</button><button id="vk-c" class="go x">${K ? 'Calibrar de nuevo' : 'Calibrar paso a paso'}</button></div>`);
+  $('no').onclick = cerrar; $('vk-c').onclick = () => { tick(1); calibra(false); }; if (K) { $('vk-v').onclick = () => { tick(1); calVol(K.v); volumenes(); }; $('vk-m').onclick = () => { tick(1); calibra(true); }; }
+}
+async function calibra(rapido) {
+  if (CAL) return; const C = CAL = { rapido, n: S.kan ? S.kan.n : 15, v0: M.vol, listo: false, h: 0, s: 0, viva: true }; $('hoja').querySelectorAll('button').forEach(b => b.disabled = true);
+  try {
+    if (!demo) {
+      const p = JSON.parse(await wi('getPlayerStatus')); if (+p.mode === 40) throw new Error('Está en vinilo. Pasen primero a Spotify y Wi-Fi.'); C.v0 = +p.vol;
+      if (p.status === 'play') { await wi('setPlayerCmd:pause'); await pausa(500); } if (+p.mode === 31) { S.spP = 1; save(); } if (+p.mute) await wi('setPlayerCmd:mute:0').catch(() => { });
+      await wi('setPlayerCmd:vol:' + V_BAJO); await calSuena(C); C.s = setInterval(() => calSuena(C).catch(() => { }), 31500);
+    }
+  } catch (e) { clearInterval(C.s); CAL = null; if (!demo && !/vinilo/.test(e.message)) wi('setPlayerCmd:vol:' + C.v0).catch(() => { }); toast(/vinilo/.test(e.message) ? e.message : 'El WiiM no respondió. Prueben otra vez.'); if ($('vk')) volumenes(); return; }
+  M.vol = V_BAJO; volHold = Date.now(); if (!$('vk')) return calFin(C); calPaso(C, 1);
+}
+async function calSuena(C) { if (demo || !C.viva) return; tonoH = Date.now() + 40000; ultSon = Date.now(); await wi('setPlayerCmd:play:' + TONOS + 'calibra.wav'); }
+/* Al salir siempre se detiene el sonido. Si quedó a medias, los Kanto pueden estar al máximo: el WiiM se deja bajo para que la próxima canción no asuste */
+function calFin(C) {
+  if (!C.viva) return; C.viva = false; clearInterval(C.h); clearInterval(C.s); CAL = null; barra(); const v = C.listo ? S.kan.v : Math.min(C.v0, 20);
+  (async () => { if (!demo) await wi('setPlayerCmd:stop').catch(() => pausa(600).then(() => wi('setPlayerCmd:stop')).catch(() => { })); tonoH = Date.now() + 1500; ultSon = Date.now(); await calVol(v); })(); if (!C.listo) toast(`Quedó a medias. Dejé el WiiM en ${v}, por si los Kanto están muy altos.`);
+}
+function calPaso(C, k, d) {
+  if (!C.viva) return; clearInterval(C.h); const tot = C.rapido ? 2 : 4, nu = `<p class="cp">Paso ${Math.min(k, tot)} de ${tot}</p>`, sale = '<button id="no" class="x">Salir</button>';
+  const pone = h => { onClose = null; hoja(`<div id="cal">${h}</div>`); onClose = () => calFin(C); $('no').onclick = cerrar; velaH('cal'); barra(); };
+  if (k === 1) {
+    pone(`${nu}<h2>Subí los Kanto al máximo</h2><p>Está sonando una música muy bajita. Con el control de los Kanto, tocá <b>subir volumen</b> muchas veces, hasta que ya no suene más fuerte.</p><p>Si no oís nada, prendé los Kanto y revisá que estén en Bluetooth.</p><div class="row">${sale}<button id="si" class="go x">Ya están al máximo</button></div>`);
+    $('si').onclick = () => { tick(1); calPaso(C, 2); };
+  } else if (k === 2) {
+    pone(`${nu}<h2>Ahora bajalos contando</h2><p>Tocá <b>bajar volumen</b> esta cantidad de veces, con toques cortos, uno por uno.${C.rapido ? ' Es lo mismo que la vez pasada.' : ' Si perdés la cuenta, volvé al paso anterior.'}</p><p class="cn">${C.n}</p><div class="row"><button id="at" class="x">Perdí la cuenta</button><button id="si" class="go x">Ya los bajé ${C.n}</button></div><div class="row">${sale}</div>`);
+    $('at').onclick = () => { tick(1); calPaso(C, 1); }; $('si').onclick = () => { tick(1); if (C.rapido) return calGuarda(C, S.kan.v); calPaso(C, 3, 20); };
+  } else if (k === 3) {
+    let v = d || 20; calVol(v); pone(`${nu}<h2 id="kn-h">Voy a subir la música poco a poco</h2><p id="kn-t">Tocá <b>Muy fuerte</b> apenas pase de lo máximo que quisieras oír en la casa.</p><p class="cn"><span id="kn-v">${v}</span></p><div class="row" id="kn-b"><button id="mf" class="go x">Muy fuerte</button></div><div class="row">${sale}</div>`);
+    const ajusta = (s, q) => { tick(1); clearInterval(C.h); const u = Math.min(C.n, q); if (s < 0 && !u) return toast('Los Kanto ya están al máximo. Así es lo más fuerte que dan.'); calVol(30); $('kn-h').textContent = s > 0 ? `Bajá los Kanto ${q} toques` : `Subí los Kanto ${u} ${u === 1 ? 'toque' : 'toques'}`; $('kn-t').textContent = 'Con su control, uno por uno. Después vuelvo a subir la música.'; $('kn-v').textContent = s > 0 ? q : u; $('kn-b').innerHTML = '<button id="si" class="go x">Ya</button>'; $('si').onclick = () => { C.n += s > 0 ? q : -u; calPaso(C, 3, 30); }; };
+    $('mf').onclick = () => ajusta(1, v < 50 ? 5 : 3);
+    C.h = setInterval(() => { if (!$('kn-v')) return clearInterval(C.h); v = Math.min(V_TOPE, v + 2); calVol(v); $('kn-v').textContent = v; if (v < V_TOPE) return; clearInterval(C.h); $('kn-h').textContent = '¿Así es lo más fuerte que querés?'; $('kn-t').textContent = `El WiiM está en ${V_TOPE}. Esto debería ser para una fiesta, no para todos los días.`; $('kn-b').innerHTML = '<button id="mf" class="x">Muy fuerte</button><button id="lf" class="x">Le falta</button><button id="si" class="go x">Así está bien</button>'; $('mf').onclick = () => ajusta(1, 3); $('lf').onclick = () => ajusta(-1, 2); $('si').onclick = () => { tick(1); calPaso(C, 4); }; }, 900);
+  } else {
+    let v = S.kan ? S.kan.v : 50; calVol(v); pone(`${nu}<h2>¿Cuál es tu volumen de siempre?</h2><p>Movelo hasta que suene como te gusta un día normal. Los Kanto ya no se tocan.</p><div class="ps"><p>WiiM</p><button id="me" aria-label="Bajar">−</button><b id="kn-v" class="num">${v}</b><button id="ma" aria-label="Subir">+</button></div><div class="row">${sale}<button id="si" class="go x">Guardar</button></div>`);
+    const mv = x => { v = clamp(v + x, 4, V_TOPE); tick(); $('kn-v').textContent = v; calVol(v); }; $('me').onclick = () => mv(-2); $('ma').onclick = () => mv(2); $('si').onclick = () => { tick(1); calGuarda(C, v); };
+  }
+}
+function calGuarda(C, v) {
+  S.kan = { n: C.n, v, t: Date.now() }; save(); C.listo = true; onClose = null; calFin(C); hoja(`<h2>Listo</h2><p style="font-size:22px">Kanto: ${kanTxt()}.<br>WiiM: ${v} para todos los días, ${V_TOPE} lo más fuerte.</p><p>De ahora en adelante usen solo el volumen de Casa. Si alguien mueve los Kanto, entren a Ajustes, Volumen de los parlantes, y toquen "Alguien los movió".</p><button id="no" class="go">Cerrar</button>`); $('no').onclick = cerrar;
 }
 function parlantes() {
   const R = S.despR; hoja(`<h2>Parlantes despiertos</h2><p>Si no hay música, cada 5 minutos el WiiM toca un sonidito para que los parlantes no se duerman. No tiene graves, así que no mueve el subwoofer.</p>${S.desp ? `<div class="row">${['No', 'Sí'].map((x, i) => `<button class="x" data-d="${i}" aria-pressed="${!!S.desp === !!i}">${x}</button>`).join('')}</div><p style="font-size:21px">Nivel ${S.despN || 1} de 5${(S.despN || 1) === 5 ? ', una nota muy bajita' : ', un tono muy agudo, casi no se oye'}.</p><div class="row"><button id="pa-b" class="x" ${(S.despN || 1) < 2 ? 'disabled' : ''}>Se oye: bajar</button><button id="pa-m" class="x" ${(S.despN || 1) > 4 ? 'disabled' : ''}>Se durmieron igual: subir</button></div><div class="row"><button id="pa-r" class="go x">Escuchar el sonido real</button></div>
@@ -858,7 +907,7 @@ let celCola = Promise.resolve();
 
 /* ---------- Copia de seguridad: se sube cifrada una vez al día y cada celular guarda la suya ----------
    Lleva vinos, discos, diario, bolsas y recetas. Nunca notitas (vencen a las 24 horas), claves, sesiones de Spotify ni Wi-Fi. */
-const RESP_S = ['bags', 'bag', 'rates', 'log', 'dur', 'size', 'style', 'no', 'lugar', 'sinClima', 'vib', 'sound', 'autoId', 'ritmo', 'idle', 'leA', 'oreja', 'frase', 'gal', 'desp', 'despN', 'nin', 'med', 'mol2', 'mol2no', 'durH', 'rut', 'subPM', 'subM', 'velas'];
+const RESP_S = ['bags', 'bag', 'rates', 'log', 'dur', 'size', 'style', 'no', 'lugar', 'sinClima', 'vib', 'sound', 'autoId', 'ritmo', 'idle', 'leA', 'oreja', 'frase', 'gal', 'desp', 'despN', 'nin', 'kan', 'med', 'mol2', 'mol2no', 'durH', 'rut', 'subPM', 'subM', 'velas'];
 const armaCopia = () => { const s = {}; RESP_S.forEach(k => { if (S[k] !== undefined) s[k] = S[k]; }); return { casa: 1, t: Date.now(), s, vinos: W, discos: D.discos, diario: D.diario }; };
 async function cifraB(u) { const iv = crypto.getRandomValues(new Uint8Array(12)), c = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, celK, u)), r = new Uint8Array(12 + c.length); r.set(iv); r.set(c, 12); return r; }
 const TROZO = 2400000, juntaC = async d => { const p = d && (Array.isArray(d.p) ? d.p : Object.values(d.p || {})); if (!p || !p.length || p.length > 30 || p.length !== d.n) throw new Error('La copia llegó incompleta. Prueben de nuevo.'); const o = await abreO(p.join('')); if (o.casa !== 1) throw new Error('Ese archivo no es una copia de Casa.'); return o; };
@@ -1290,7 +1339,7 @@ function ajustes() {
   const chk = (id, t, v) => `<button id="${id}" aria-pressed="${v}" class="x">${t}: ${v ? 'sí' : 'no'}</button>`;
   hoja(`<h2>Ajustes</h2>${N ? `<label>Dirección del WiiM<input id="s-ip" inputmode="decimal" placeholder="192.168.0.20" value="${esc(S.ip)}"></label><div class="row"><button id="s-b" class="x">Buscar WiiM</button><button id="k1" class="x">Clave de Claude: ${N.hasKey('claude') ? 'puesta' : 'falta'}</button><button id="k2" class="x">Clave de AudD: ${N.hasKey('audd') ? 'puesta' : 'falta'}</button></div>` : '<p>La conexión al WiiM, las claves y el Wi-Fi se ponen en la app de la tablet.</p>'}
   ${N ? `<div class="row"><label class="x">Otra red para el QR<input id="s-w" placeholder="${window.WIFI ? 'Usando el QR que ya tiene la app' : ''}" autocomplete="off" value="${esc(S.wifi ? S.wifi.n : '')}"></label><label class="x">Contraseña de la red<input id="s-p" type="password" autocomplete="off" value="${esc(S.wifi ? S.wifi.p : '')}"></label></div>` : ''}
-  <div class="row">${chk('s-s', 'Clic al girar', S.sound)}${!N || N.hasVib() ? `<button id="s-vb" class="x">Vibración: ${(VIB[S.vib] || VIB[2])[0]}</button>` : ''}${N ? chk('s-a', 'Reconocer vinilos solo', S.autoId) : ''}${chk('s-fr', 'Letra bajo la carátula', S.frase)}${chk('s-ga', 'Notitas en el cuadro', S.gal !== false)}${chk('s-ve', 'Velas de Shabat', S.velas !== false)}<button id="s-vp" class="x">Ver las velas ahora</button>${N && N.subAbre ? chk('s-sm', 'Subwoofer por modo', S.subPM !== false) : ''}<button id="s-re" class="x">Revisar que todo funcione</button><button id="s-de" class="x">Parlantes despiertos</button><button id="s-ge" class="x">Clave de Gemini: ${gKey() ? 'puesta' : 'falta'}</button><button id="s-yt" class="x">Clave de YouTube: ${yKey() ? 'puesta' : 'opcional'}</button>${N && N.oye ? chk('s-r', 'Líneas al ritmo', S.ritmo) + '<button id="s-so" class="x">Entrenar los sonidos</button>' : ''}<button id="s-i" class="x">Volver al cuadro: ${S.idle} min</button></div>
+  <div class="row">${chk('s-s', 'Clic al girar', S.sound)}${!N || N.hasVib() ? `<button id="s-vb" class="x">Vibración: ${(VIB[S.vib] || VIB[2])[0]}</button>` : ''}${N ? chk('s-a', 'Reconocer vinilos solo', S.autoId) : ''}${chk('s-fr', 'Letra bajo la carátula', S.frase)}${chk('s-ga', 'Notitas en el cuadro', S.gal !== false)}${chk('s-ve', 'Velas de Shabat', S.velas !== false)}<button id="s-vp" class="x">Ver las velas ahora</button>${N && N.subAbre ? chk('s-sm', 'Subwoofer por modo', S.subPM !== false) : ''}<button id="s-re" class="x">Revisar que todo funcione</button><button id="s-vo" class="x">Volumen de los parlantes</button><button id="s-de" class="x">Parlantes despiertos</button><button id="s-ge" class="x">Clave de Gemini: ${gKey() ? 'puesta' : 'falta'}</button><button id="s-yt" class="x">Clave de YouTube: ${yKey() ? 'puesta' : 'opcional'}</button>${N && N.oye ? chk('s-r', 'Líneas al ritmo', S.ritmo) + '<button id="s-so" class="x">Entrenar los sonidos</button>' : ''}<button id="s-i" class="x">Volver al cuadro: ${S.idle} min</button></div>
   <div class="row"><label class="x">Lugar para el clima${climaE ? ' (' + climaE + ')' : ''}<input id="s-l" maxlength="60" placeholder="Ej.: Escazú" value="${esc(S.lugar ? S.lugar.n : '')}"></label><label class="x">Lo que no comemos (para las recetas)<input id="s-no" maxlength="120" value="${esc(S.no)}"></label></div>
   ${N ? `<p>${N.hasVib() ? 'Esta tablet tiene motor de vibración.' : 'Esta tablet no tiene motor de vibración: el clic lo reemplaza.'}</p>` : ''}${N && N.version ? `<button id="s-v">Versión ${N.version()}. Buscar actualización</button>` : ''}<button id="no" class="go">Listo</button>`);
   if ($('s-v')) $('s-v').onclick = async () => { leer(); toast('Buscando…'); try { const r = await call('actualizar'); if (hayNueva || /lista/.test(r)) { toast('Instalando la versión nueva…'); hayNueva = false; save(); await pausa(700); return N.aplicar(); } toast(r); } catch (e) { toast(e.message); } };
@@ -1299,7 +1348,7 @@ function ajustes() {
   $('hoja').querySelectorAll('input').forEach(i => i.onchange = leer);      // se guarda al salir de cada campo, no solo con Listo
   $('s-ve').onclick = () => { S.velas = S.velas === false; tick(1); leer(); rVelas(); ajustes(); }; $('s-vp').onclick = () => { leer(); tick(1); cerrar(); velP = Date.now(); rVelas(); ir('cuadro'); };
   $('s-ga').onclick = () => { S.gal = S.gal === false; tick(1); leer(); ajustes(); };
-  if ($('s-fr')) $('s-fr').onclick = () => { S.frase = !S.frase; tick(1); leer(); ajustes(); }; if ($('s-de')) $('s-de').onclick = () => { leer(); tick(1); parlantes(); };
+  if ($('s-fr')) $('s-fr').onclick = () => { S.frase = !S.frase; tick(1); leer(); ajustes(); }; if ($('s-vo')) $('s-vo').onclick = () => { leer(); tick(1); volumenes(); }; if ($('s-de')) $('s-de').onclick = () => { leer(); tick(1); parlantes(); };
   if ($('s-sm')) $('s-sm').onclick = () => { S.subPM = S.subPM === false; tick(1); leer(); ajustes(); }; $('s-re').onclick = () => { leer(); tick(1); revisa(); }; $('s-yt') && ($('s-yt').onclick = () => { leer(); tick(1); pideYt(); });
   $('s-ge').onclick = () => { leer(); tick(1); pideClave(); };
   if ($('s-so')) $('s-so').onclick = () => { leer(); tick(1); sonidos(); };
