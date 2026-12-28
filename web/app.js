@@ -76,7 +76,7 @@ function Dial(el, o) {
   const gira = a => pts.forEach(p => p.setAttribute('transform', `rotate(${a} 100 100)`));
   const draw = () => {
     const a = ang(v); gira(a);
-    lines.forEach((l, i) => { const on = -A + 2 * A * i / T <= a + .5; l.setAttribute('stroke', on ? o.tint || '#d4ac62' : '#f3ead7'); l.setAttribute('opacity', on ? 1 : .35); });
+    lines.forEach((l, i) => { const z = -A + 2 * A * i / T, on = o.centro ? (z > -.5 && z < a + .5) || (z < .5 && z > a - .5) : z <= a + .5; l.setAttribute('stroke', on ? o.tint || '#d4ac62' : '#f3ead7'); l.setAttribute('opacity', on ? 1 : .35); });
     inn.innerHTML = o.html(v); el.setAttribute('aria-valuenow', v); el.setAttribute('aria-valuetext', inn.textContent);
   };
   const put = (x, user) => { x = clamp(o.min + Math.round((x - o.min) / o.step) * o.step, o.min, o.max); x = +x.toFixed(2); if (x === v) return; v = x; draw(); if (user) { tick(v === o.min || v === o.max); o.on(v); } };
@@ -86,7 +86,7 @@ function Dial(el, o) {
     if (last === null) return; const a = at(e); let d = a - last; if (d > 180) d -= 360; if (d < -180) d += 360; last = a;
     acc = clamp(acc + d / (2 * A) * (o.max - o.min), o.min, o.max); put(acc, true); gira(ang(v) + (ang(acc) - ang(v)) * .55);
   });
-  const up = () => { if (last !== null) gira(ang(v)); last = null; api.held = false; }; el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
+  const up = () => { if (last !== null) gira(ang(v)); const ba = last !== null; last = null; api.held = false; if (ba && o.suelta) o.suelta(v); }; el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
   el.addEventListener('keydown', e => { const k = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 }[e.key]; if (k) { e.preventDefault(); put(v + k * o.step, true); } });
   const api = { set: x => put(x, false), draw, held: false }; draw(); return api;
 }
@@ -941,7 +941,7 @@ function celular() {
 $('c-cel').onclick = () => { tick(1); celular(); };
 
 /* ---------- Spotify: buscar y elegir desde la tablet (PKCE, sin contraseñas ni secretos en la app) ---------- */
-const SPID = '7099211cdc7f4b318ae1bc07de0f9361', SPV = 'casa-pared-app://spotify', SPA = 'https://api.spotify.com/v1', SPT = 'https://accounts.spotify.com/api/token', SPS = 'user-read-playback-state user-modify-playback-state user-read-recently-played playlist-read-private playlist-read-collaborative user-library-read';
+const SPID = '7099211cdc7f4b318ae1bc07de0f9361', SPV = 'casa-pared-app://spotify', SPA = 'https://api.spotify.com/v1', SPT = 'https://accounts.spotify.com/api/token', SPS = 'user-read-playback-state user-read-currently-playing user-modify-playback-state user-read-recently-played playlist-read-private playlist-read-collaborative user-library-read';
 let spQ = '', spN = 0, spT = 0, spI = {}; const sp = () => S.sp || (S.sp = { id: '', cu: [], i: 0 }), spId = () => sp().id || SPID, spC = () => sp().cu[sp().i];
 const b64u = u => b64(u).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 async function spEntrar() {
@@ -1243,10 +1243,10 @@ let vdK = '', vdE = null, vdR = '', vdMal = 0, vdPide = false;
 const enCirculo = () => act === 'cuadro' && S.cir === 'v' && N && N.tvClara && tocando && !['shb', 'gal'].some(x => document.body.classList.contains(x)) && !$('visitas').classList.contains('on');
 function vidEntra() { if (!vdPide) vdK = ''; vdR = ''; if (act === 'video') { if (S.cir !== 'v') { S.cir = 'v'; save(); } nieve(); mando(); } vidTic(); }
 /* Los controles salen al tocar y se esconden solos */
-let maH = 0; function mando() { const c = $('video').classList, ya = c.contains('mando'); c.add('mando'); clearTimeout(maH); maH = setTimeout(() => { c.remove('mando'); vidTic(); }, 5000); if (!ya) vidTic(); }
+let maH = 0; function mando() { const c = $('video').classList, ya = c.contains('mando'); c.add('mando'); clearTimeout(maH); maH = setTimeout(function fin() { if (dKa.held || dVd.held || c.contains('elige')) return maH = setTimeout(fin, 1500); c.remove('mando'); vidTic(); }, 5000); if (!ya) vidTic(); }
 /* La flecha de volver se dibuja en la ventana del video, que va por encima; el botón que recibe el dedo está aquí, justo debajo */
 let vdDe = 'cuadro', vdAt = 0; function vidVuelve() { if (act !== 'video') return; tick(1); ir(vdDe); }
-addEventListener('pointerdown', () => { if (act === 'video') mando(); }, true);
+addEventListener('pointerdown', e => { if (act !== 'video') return; const c = $('video').classList; if (c.contains('mando') || !(e.target.closest && e.target.closest('#vd-kn'))) mando(); }, true);      // girar una perilla no mueve nada de lugar
 /* Deslizar el círculo cambia entre carátula y video */
 { let d = null, ya = 0; const C = $('cen'); C.addEventListener('pointerdown', e => { d = tocando ? { x: e.clientX, y: e.clientY } : null; });
   addEventListener('pointerup', e => { if (!d) return; const x = e.clientX - d.x, y = e.clientY - d.y; d = null; if (Math.abs(x) < 45 || Math.abs(x) < Math.abs(y) * 1.3) return; ya = Date.now(); tick(1);
@@ -1272,14 +1272,48 @@ let vxH = 0; function nieve() { clearInterval(vxH); const c = $('vd-x').getConte
 let vdCh = 5, vdYa = 0, vdTq = 0;
 const dVd = Dial($('vd-vo'), { min: 0, max: 100, step: 1, ticks: 20, label: 'Volumen', html: v => `<div class="num">${v}</div>`, on: v => { M.vol = v; volHold = Date.now(); dVol.set(v); clearTimeout(volT); volT = setTimeout(() => { if (!demo) wi('setPlayerCmd:vol:' + v).catch(() => toast('El WiiM no respondió.')); vidTic(); }, 90); } });
 /* La perilla de canales cambia de canción: hacia la derecha la siguiente, hacia la izquierda la anterior. Un giro largo cuenta como uno */
-let kaT = 0, kaD = 0; const dKa = Dial($('vd-k'), { min: 2, max: 13, step: 1, ticks: 11, label: 'Canal: cambia de canción', html: v => `<div class="num">${v}</div>`, on: v => { kaD += v > vdCh ? 1 : -1; vdCh = v; clearTimeout(kaT); kaT = setTimeout(() => { const d = kaD; kaD = 0; vdYa = Date.now(); if (d) cmd(d > 0 ? 'next' : 'prev'); }, 380); } });
-const canal = d => { tick(1); vdYa = Date.now(); vdCh = (vdCh - 2 + d + 12) % 12 + 2; dKa.set(vdCh); cmd(d > 0 ? 'next' : 'prev'); };
+/* La perilla de canciones descansa en el centro. Cada punto es una canción: a la derecha las que siguen en la cola, a la izquierda las que ya sonaron.
+   Al girarla dice cuál sería; al soltarla se pone esa y la perilla vuelve al centro */
+const NKA = 6; let CER = { k: '', t: 0, f: [], b: [], ctx: '', cur: null, d: null, st: '' }, vcYa = null, kaT = 0, kaV = 0, kaS = false, kaH = 0;
+const resumen = x => ({ uri: x.uri, name: x.name, a: (x.artists || []).map(z => z.name).join(', ') }), claveS = () => { const c = cancion(); return c ? c.k : ''; };
+async function vecinas(ya) {
+  const k = claveS(); if (demo) { CER = { k, t: Date.now(), f: ['Noche larga', 'Luces del centro', 'Otra vuelta', 'Marea', 'Café a las tres', 'Domingo'].map(n => ({ name: n, a: 'Grupo inventado' })), b: ['La anterior', 'Ventana', 'Tren', 'Lluvia', 'Radio', 'Costa'].map(n => ({ name: n, a: 'Otra banda' })), st: '' }; return; }
+  if (vinilo() || M.mode !== 31 || !spC()) { CER = { k, t: Date.now(), f: [], b: [], st: vinilo() ? 'vinilo' : 'sin' }; return; }
+  if (vcYa) return vcYa; if (!ya && CER.k === k && Date.now() - CER.t < 90000) return;
+  return vcYa = (async () => { try {
+    const d = await spDonde(), c = d ? d.c : spC(), [q, r] = await Promise.all([spApi('/me/player/queue', {}, 0, c), spApi('/me/player/recently-played?limit=30', {}, 0, c).catch(() => null)]), cu = q && q.currently_playing, b = [];
+    ((r && r.items) || []).forEach(z => { const x = z.track; if (!x || !x.uri || (cu && x.uri === cu.uri && !b.length) || b.some(y => y.uri === x.uri)) return; b.push({ ...resumen(x), ctx: (z.context && z.context.uri) || '' }); });
+    CER = { k, t: Date.now(), f: ((q && q.queue) || []).filter(x => x && x.uri).slice(0, 20).map(resumen), b: b.slice(0, NKA), cur: cu ? resumen(cu) : null, d, st: '' };
+  } catch (e) { CER = { k, t: Date.now(), f: [], b: [], st: e.st === 401 || e.st === 403 ? 'permiso' : 'red' }; } finally { vcYa = null; if (kaV) dicePerilla(); } })();
+}
+function dicePerilla() {
+  const v = kaV, x = v > 0 ? CER.f[v - 1] : v < 0 ? CER.b[-v - 1] : null, h = $('vd-no'), sabe = CER.k === claveS() && !vcYa; h.classList.toggle('on', !!v); if (!v) return;
+  h.querySelector('small').textContent = v > 0 ? `${v} ►` : `◄ ${-v}`; h.querySelector('b').textContent = x && sabe ? x.name : !sabe ? 'Buscando…' : CER.st === 'vinilo' ? 'En vinilo no se puede' : CER.st ? (v > 0 ? 'Adelante ' : 'Atrás ') + Math.abs(v) : 'No hay más'; h.querySelector('i').textContent = x && sabe ? x.a : '';
+}
+/* Vuelve al centro punto por punto, como con resorte */
+function kaCentro() { clearInterval(kaH); kaH = setInterval(() => { if (dKa.held || !kaV) return clearInterval(kaH); kaV -= Math.sign(kaV); dKa.set(kaV); }, 55); }
+const dKa = Dial($('vd-k'), { min: -NKA, max: NKA, step: 1, ticks: NKA * 2, centro: true, label: 'Escoger canción: izquierda las anteriores, derecha las siguientes', html: v => v ? `<div class="num">${v > 0 ? '+' : '−'}${Math.abs(v)}</div>` : '<div class="num">·</div>',
+  on: v => { clearInterval(kaH); clearTimeout(kaT); kaV = v; $('video').classList.add('elige'); vecinas(); dicePerilla(); if (!dKa.held) kaT = setTimeout(kaSuelta, 1100); }, suelta: () => { clearTimeout(kaT); if (kaV) kaT = setTimeout(kaSuelta, 650); else kaFin(0); } }); dKa.set(0);
+const kaFin = ms => setTimeout(() => { if (dKa.held || kaV) return; $('vd-no').classList.remove('on'); $('video').classList.remove('elige'); }, ms);
+async function kaSuelta() {
+  if (dKa.held || kaS) return; const v = kaV; if (!v) return kaFin(0); if (vcYa) await vcYa; if (dKa.held || kaV !== v) return; const x = v > 0 ? CER.f[v - 1] : CER.b[-v - 1], hay = x || (CER.st && CER.st !== 'vinilo'); tick(1); kaCentro(); kaFin(hay ? 3500 : 1200); if (!hay) return;
+  kaS = true; vdYa = Date.now(); try { await saltaA(v, x); } catch (e) { toast(e.message || 'Spotify no respondió.'); } finally { kaS = false; CER.t = 0; setTimeout(poll, 700); setTimeout(poll, 2200); }
+}
+/* Hacia adelante se pasa la cola, para no perderla. Hacia atrás se pone justo la canción que se leyó: en su playlist si se sabe cuál era, o en fila con las que siguen */
+async function saltaA(v, x) {
+  if (demo) return; const d = CER.d, n = Math.abs(v); if (!x || !d) { for (let i = 0; i < n; i++) { await wi('setPlayerCmd:' + (v > 0 ? 'next' : 'prev')); if (i < n - 1) await pausa(650); } return; }
+  if (v > 0) { const mudo = n > 1 && !M.mute; if (mudo) await wi('setPlayerCmd:mute:1').catch(() => { }); try { for (let i = 0; i < n; i++) { await spApi('/me/player/next?device_id=' + d.e.id, { method: 'POST' }, 0, d.c); if (i < n - 1) await pausa(380); } } finally { if (mudo) { await pausa(250); for (let i = 0; i < 3; i++) try { await wi('setPlayerCmd:mute:0'); break; } catch (e) { await pausa(500); } } } return; }
+  const fila = { uris: [...CER.b.slice(0, n).reverse(), CER.cur, ...CER.f].filter(Boolean).map(z => z.uri) };
+  if (/^spotify:(playlist|album):/.test(x.ctx)) try { return await spSuena(d, { context_uri: x.ctx, offset: { uri: x.uri } }); } catch (e) { if (![400, 403, 404, 502].includes(e.st)) throw e; }
+  await spSuena(d, fila);
+}
+const canal = d => { tick(1); vdYa = Date.now(); vdCh = (vdCh - 2 + d + 12) % 12 + 2; cmd(d > 0 ? 'next' : 'prev'); };
 async function vidTic() {
   const cir = enCirculo(); if (act !== 'video' && !cir) { if (vdPide) vidFuera(); return; } const c = cancion(), tapa = $('ov').classList.contains('on') || $('listo').classList.contains('on') || $('alarma').classList.contains('on') || viaje || document.hidden, dice = (m, hay) => { $('vd-m').textContent = m; $('video').classList.toggle('hay', !!hay); };
   if (!cir) vidEscala(); if (!dVd.held && Date.now() - volHold > 2500) dVd.set(M.vol); $('vd-t').textContent = $('ct2').textContent; $('vd-a').textContent = $('ca2').textContent; if (demo) return dice('Sintonizando…', true);
   const manda = async (id, t, m) => { vidCaja(!tapa && !(cir && m && m !== 'Sintonizando…')); if (!vdPide) return {}; try { const z = JSON.parse(JSON.parse(await call('tvDi', `window.tic?tic(${JSON.stringify(id)},${t.toFixed(2)},${M.st === 'play' && !tapa},${JSON.stringify({ m, ch: vdCh, vol: M.vol, cir, ma: !cir && $('video').classList.contains('mando') })}):'{}'`)) || '{}'), q = z.toq || 0; if (q && q !== vdTq) { vdTq = q; ult = Date.now(); document.body.classList.remove('quieto'); if (act === 'video') mando(); } if (z.atr && z.atr !== vdAt) { vdAt = z.atr; vidVuelve(); } return z; } catch (e) { if (e.message === 'cerrado') vdR = ''; return {}; } };
   if (!c) { vdE = null; const m = 'Cuando suene una canción, aquí sale su video.'; dice(m); return manda('', 0, m); }
-  if (c.k !== vdK) { if (vdK && Date.now() - vdYa > 4000) vdCh = (vdCh - 1) % 12 + 2; dKa.set(vdCh); vdK = c.k; vdE = null; vdMal = 0; }
+  if (c.k !== vdK) { if (vdK && Date.now() - vdYa > 4000) vdCh = (vdCh - 1) % 12 + 2; if (!cir) setTimeout(() => vecinas(), 2500); vdK = c.k; vdE = null; vdMal = 0; }
   if (!vdE) { const m = vdF || 'Sintonizando…'; dice(m); manda('', 0, m); const e = await busca1(c); if (vdK !== c.k || (act !== 'video' && !enCirculo())) return; vdE = e; }
   const id = vdE && vdE.v[vdE.i]; if (!id) { const m = vdF || (!vdE ? 'Sintonizando…' : yKey() ? 'No encontré el video de esta canción.' : 'Esta no la encontré. Con una clave gratis de YouTube, en Ajustes, salen casi todas.'); dice(m); return manda('', 0, m); }
   dice('Sintonizando…', true); vidPartes(vdE, id); const r = await manda(id, enVideo(vdE, id, posFina(c.k)), ''); if (!r.id && r.id !== '') return; if (r.id !== id) { if (++vdMal === 25) toast('YouTube no responde. Revisen el internet.'); return; } if (r.s === 1) vdMal = 0;
