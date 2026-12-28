@@ -19,7 +19,7 @@ import org.json.*;
 
 public class Main extends Activity {
     static final String ORIGEN = "https://casa.local/";
-    static final int NATIVA = 6;   // subir solo cuando cambia el código Java
+    static final int NATIVA = 7;   // subir solo cuando cambia el código Java
     static final String ACTUALIZA = "https://raw.githubusercontent.com/procurement-cielo/casa-app/main/web/";
     final Handler reloj = new Handler(Looper.getMainLooper()); volatile Ota ota;
     WebView w; Vibrator vib; SharedPreferences prefs;
@@ -82,7 +82,7 @@ public class Main extends Activity {
     void tvCierra() { if (tv == null) return; WebView v = tv; tv = null; marco.removeView(v); v.destroy(); }
     void tvPone(int x, int y, int an, int al) {
         if (tv == null) {
-            tv = new WebView(this); tv.setBackgroundColor(Color.rgb(11, 10, 8)); tv.setOverScrollMode(View.OVER_SCROLL_NEVER); tv.setHapticFeedbackEnabled(false);
+            /* transparente, para verse redonda, y sin tacto: los dedos le llegan a la página de Casa, que está debajo */ tv = new WebView(this) { @Override public boolean dispatchTouchEvent(MotionEvent e) { return false; } }; tv.setBackgroundColor(Color.TRANSPARENT); tv.setFocusable(false); tv.setOverScrollMode(View.OVER_SCROLL_NEVER); tv.setHapticFeedbackEnabled(false);
             WebSettings s = tv.getSettings(); s.setJavaScriptEnabled(true); s.setDomStorageEnabled(true); s.setMediaPlaybackRequiresUserGesture(false); s.setAllowFileAccess(false); s.setAllowContentAccess(false); s.setGeolocationEnabled(false); s.setJavaScriptCanOpenWindowsAutomatically(false);
             tv.setWebChromeClient(new WebChromeClient());
             tv.setWebViewClient(new WebViewClient() {
@@ -153,6 +153,7 @@ public class Main extends Activity {
         @JavascriptInterface public void subCierra() { blue.execute(new Runnable() { public void run() { sub.cierra(); } }); }
         /** Medidas en puntos de la página. Con ancho 0 se esconde sin cerrarse. */
         @JavascriptInterface public void tvAbre(final float x, final float y, final float an, final float al) { runOnUiThread(new Runnable() { public void run() { float k = getResources().getDisplayMetrics().density; if (an <= 0) { if (tv != null) tv.setVisibility(View.INVISIBLE); } else tvPone(Math.round(x * k), Math.round(y * k), Math.round(an * k), Math.round(al * k)); } }); }
+        @JavascriptInterface public boolean tvClara() { return true; }
         @JavascriptInterface public void tvFuera() { runOnUiThread(new Runnable() { public void run() { tvCierra(); } }); }
         @JavascriptInterface public void tvDi(final String id, final String js) { runOnUiThread(new Runnable() { public void run() { if (tv == null) { cb(id, false, "cerrado"); return; } tv.evaluateJavascript(js, new ValueCallback<String>() { public void onReceiveValue(String v) { cb(id, true, v); } }); } }); }
         /** Esta versión nativa permite que la pantalla use el micrófono para el ritmo. */

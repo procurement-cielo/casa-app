@@ -1,16 +1,86 @@
-<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="referrer" content="strict-origin-when-cross-origin"><style>html,body{margin:0;height:100%;background:#0b0a08;overflow:hidden}#p,iframe{position:absolute;inset:0;width:100%;height:100%;border:0}</style></head><body><div id="p"></div>
+<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="referrer" content="strict-origin-when-cross-origin"><style>
+html,body{margin:0;height:100%;background:transparent;overflow:hidden;user-select:none;-webkit-user-select:none}
+#v,#v>*{position:absolute;inset:0}#v{overflow:hidden;background:#000}#v.cir{border-radius:50%}#v.cir #mar,#v.cir #osd{display:none}#v.cir #vid{background:radial-gradient(ellipse at 30% 16%,rgba(255,255,255,.16),rgba(255,255,255,0) 36%),radial-gradient(circle at center,rgba(0,0,0,0) 48%,rgba(0,0,0,.72) 71%)}#caja{background:#000;overflow:hidden;will-change:transform}
+/* El video se pide chiquito y se agranda: YouTube manda menos calidad, carga antes y se ve como tele vieja */
+#im{position:absolute;left:50%;top:50%;width:448px;height:252px;filter:contrast(1.2) saturate(1.5) brightness(1.03) sepia(.17) hue-rotate(-9deg) blur(.55px)}#im.rgb{filter:url(#rgb) contrast(1.25) saturate(1.7) blur(.5px)}#im.gris{filter:grayscale(1) contrast(1.35) blur(.6px)}#im.raro{filter:hue-rotate(75deg) saturate(2.1) contrast(1.15) blur(.7px)}
+#p,iframe{position:absolute;inset:0;width:100%;height:100%;border:0;pointer-events:none}
+#es{width:100%;height:100%;opacity:1}#lin{background:repeating-linear-gradient(0deg,rgba(0,0,0,.34) 0 1px,rgba(0,0,0,0) 1px 3px),repeating-linear-gradient(90deg,rgba(255,40,60,.05) 0 1px,rgba(40,255,120,.04) 1px 2px,rgba(60,80,255,.06) 2px 3px)}
+#ton{background:linear-gradient(160deg,rgba(120,60,190,.17),rgba(0,0,0,0) 45%,rgba(0,150,140,.13))}
+#azul{background:#1a22a8;opacity:0;transition:opacity .12s}#azul.on{opacity:1}
+#banda{height:26%;top:-30%;inset:auto 0 auto 0;background:linear-gradient(180deg,rgba(255,255,255,0),rgba(255,255,255,.075) 45%,rgba(255,255,255,0));animation:ba 7s linear infinite}@keyframes ba{from{transform:translateY(-120%)}to{transform:translateY(520%)}}
+#ras{height:11%;inset:auto 0 0 0;opacity:0;overflow:hidden;mix-blend-mode:screen;background:repeating-linear-gradient(90deg,rgba(255,255,255,.95) 0 34px,rgba(255,255,255,.15) 34px 61px,rgba(120,220,255,.85) 61px 92px,rgba(255,255,255,.05) 92px 151px,rgba(255,120,210,.85) 151px 187px,rgba(255,255,255,.3) 187px 240px,rgba(0,0,0,0) 240px 283px);-webkit-mask:repeating-linear-gradient(0deg,#000 0 2px,transparent 2px 3px,rgba(0,0,0,.5) 3px 4px,transparent 4px 9px);mask:repeating-linear-gradient(0deg,#000 0 2px,transparent 2px 3px,rgba(0,0,0,.5) 3px 4px,transparent 4px 9px)}
+#neg{background:#000;opacity:0}#luz{opacity:0;background:radial-gradient(ellipse at center,#fff 0,rgba(215,235,255,.9) 6%,rgba(150,190,255,.35) 22%,rgba(0,0,0,0) 55%)}
+#osd{font:700 5.4vh/1.25 'Courier New','Droid Sans Mono',monospace;letter-spacing:.06em;color:#e9ffe9;text-shadow:2px 0 rgba(255,30,90,.6),-2px 0 rgba(0,190,255,.6),0 0 9px rgba(170,255,190,.55)}#osd b{position:absolute;font-weight:700;white-space:pre}#o1{left:8%;top:8%}#o2{right:8%;top:8%}#o3{left:8%;bottom:9%}#o4{left:14%;right:14%;top:40%;text-align:center;white-space:normal!important;font-size:.86em}#o4:not(:empty){background:rgba(0,0,0,.62);padding:.35em .6em;box-shadow:0 0 14px 8px rgba(0,0,0,.62)}#o5{left:8%;right:8%;bottom:9%;color:#7dff8a}
+#vid{background:radial-gradient(ellipse at 24% 10%,rgba(255,255,255,.15),rgba(255,255,255,0) 34%),radial-gradient(ellipse at center,rgba(0,0,0,0) 52%,rgba(0,0,0,.62) 100%)}#mar{width:100%;height:100%}
+#v.apa #caja{animation:apa .5s cubic-bezier(.5,0,.9,.6) forwards}@keyframes apa{0%{transform:none;filter:brightness(1)}48%{transform:scale(1,.007);filter:brightness(5)}72%{transform:scale(.5,.006);filter:brightness(9)}100%{transform:scale(0,.004);filter:brightness(9)}}
+#v.apa #luz{animation:lu .95s ease-out forwards}@keyframes lu{0%,40%{opacity:0;transform:scale(1,.02)}52%{opacity:1;transform:scale(1.5,.03)}74%{opacity:1;transform:scale(.16,.05)}84%{opacity:.8;transform:scale(.4,.22)}100%{opacity:0;transform:scale(1.7,1)}}
+#v.apa #es,#v.apa #lin,#v.apa #ton,#v.apa #banda,#v.apa #osd,#v.apa #azul{visibility:hidden}
+#v.pre #caja,#v.pre #es{animation:pre .32s ease-out}@keyframes pre{0%{transform:scale(1,.006);filter:brightness(5)}100%{transform:none;filter:none}}
+</style></head><body><svg width="0" height="0" style="position:absolute"><filter id="rgb" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB"><feColorMatrix in="SourceGraphic" values="1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0" result="r"/><feOffset in="r" dx="7" result="r2"/><feColorMatrix in="SourceGraphic" values="0 0 0 0 0 0 1 0 0 0 0 0 1 0 0 0 0 0 1 0" result="c"/><feOffset in="c" dx="-5" result="c2"/><feBlend in="r2" in2="c2" mode="screen"/></filter></svg>
+<div id="v"><div id="caja"><div id="im"><div id="p"></div></div></div><div id="ton"></div><div id="azul"></div><canvas id="es" width="240" height="180"></canvas><div id="ras"></div><div id="banda"></div><div id="osd"><b id="o1"></b><b id="o2"></b><b id="o3"></b><b id="o4"></b><b id="o5"></b></div><div id="lin"></div><div id="luz"></div><div id="vid"></div>
+<svg id="mar" viewBox="0 0 400 300" preserveAspectRatio="none"><path fill="#000" fill-rule="evenodd" d="M0 0H400V300H0ZM22 9Q200 -3 378 9Q391 10 393 24Q403 150 393 276Q391 290 378 291Q200 303 22 291Q9 290 7 276Q-3 150 7 24Q9 10 22 9Z"/><path fill="none" stroke="#fff" stroke-opacity=".09" stroke-width="1.6" vector-effect="non-scaling-stroke" d="M22 9Q200 -3 378 9Q391 10 393 24Q403 150 393 276Q391 290 378 291Q200 303 22 291Q9 290 7 276Q-3 150 7 24Q9 10 22 9Z"/></svg></div>
 <script>
 // Vive en una ventana aparte, sin acceso a la casa ni a las claves. Casa llama a tic() cada segundo y recibe cómo va.
-var P=null,listo=false,id='',er=0,salto=0;
-function onYouTubeIframeAPIReady(){P=new YT.Player('p',{playerVars:{autoplay:1,mute:1,controls:0,playsinline:1,rel:0,disablekb:1,fs:0,iv_load_policy:3,origin:location.origin},events:{onReady:function(){listo=true;P.mute()},onError:function(e){er=e.data}}})}
-function tic(v,t,toca){
-  if(!listo)return JSON.stringify({id:'',s:-2});
-  if(v!==id){id=v;er=0;salto=Date.now();P.mute();P.loadVideoById({videoId:v,startSeconds:Math.max(0,t)});return JSON.stringify({id:id,s:-1})}
+// Todo lo de tele vieja (nieve, líneas, fallas, apagado) pasa aquí, porque esta ventana va por encima de Casa.
+var $=function(i){return document.getElementById(i)},P=null,listo=false,id='',er=0,salto=0,V=$('v'),im=$('im'),es=$('es');
+var md='nieve',cargar=0,tv0=0,apaga0=0,X={},toca0=false,vol=null,volT=0,ini=0,gT=0,azar=Math.random;
+function onYouTubeIframeAPIReady(){P=new YT.Player('p',{width:448,height:252,playerVars:{autoplay:1,mute:1,controls:0,playsinline:1,rel:0,disablekb:1,fs:0,iv_load_policy:3,origin:location.origin},events:{onReady:function(){listo=true;P.mute()},onError:function(e){er=e.data}}})}
+var ani='',cir=false,toq=0;function clase(a){ani=a;V.className=(cir?'cir ':'')+a}
+addEventListener('pointerdown',function(){toq=Date.now()});
+function estado(){if(!listo||cargar||!id)return -2;try{var g=P.getVideoData&&P.getVideoData();if(g&&g.video_id&&g.video_id!==id)return -1}catch(e){}return P.getPlayerState()}
+function tic(v,t,toca,x){
+  var n=Date.now();X=x||{};toca0=toca;if(!!X.cir!==cir){cir=!!X.cir;clase(ani);mide()}if(X.vol!=null&&X.vol!==vol){if(vol!=null)volT=n+2200;vol=X.vol}
+  if(v!==id){if(md!=='nieve'||id)apaga();id=v;er=0;tv0=0;cargar=v?n+(apaga0>n?520:0):0;if(!v&&listo)try{P.stopVideo()}catch(e){}return JSON.stringify({id:id,s:-1,toq:toq})}
+  if(!listo)return JSON.stringify({id:id,s:-2,toq:toq});if(!v)return JSON.stringify({id:'',s:-2,toq:toq});
+  if(cargar){if(n<cargar)return JSON.stringify({id:id,s:-1,toq:toq});cargar=0;salto=n;P.mute();P.loadVideoById({videoId:v,startSeconds:Math.max(0,t),suggestedQuality:'small'});return JSON.stringify({id:id,s:-1,toq:toq})}
   var s=P.getPlayerState(),d=P.getDuration()||0,c=P.getCurrentTime()||0;
   if(!P.isMuted())P.mute();
   if(!toca){if(s===1)P.pauseVideo()}
   else if(d&&t>d-1){if(s===1)P.pauseVideo()}
-  else{if((s===2||s===5||s===0)&&t>=0)P.playVideo();if(s===1&&t>=0&&Math.abs(c-t)>1&&Date.now()-salto>7000){salto=Date.now();P.seekTo(t+.35,true)}}
-  return JSON.stringify({id:id,s:s,d:d,c:c,er:er})
+  else{if((s===2||s===5||s===0)&&t>=0)P.playVideo();}
+  meta={t:t,n:n,ve:toca&&!(d&&t>d-1)};
+  return JSON.stringify({id:id,s:s,d:d,c:c,er:er,toq:toq})
 }
+/* Apagado de tubo: la imagen se aplasta en una raya, la raya se junta en el centro y la luz se abre hacia los lados */
+function apaga(){var n=Date.now();if(apaga0>n)return;apaga0=n+950;fin();md='apa';clase('apa');setTimeout(function(){clase('pre');md='nieve';pinta();setTimeout(function(){if(ani==='pre')clase('')},340)},950)}
+function pinta(){$('azul').className=md==='pausa'?'on':'';es.style.opacity=md==='ve'?.085:md==='pausa'?.1:md==='apa'?0:1}
+/* Nieve: ocho cuadros hechos una vez, que se dibujan movidos y volteados al azar */
+var cx=es.getContext('2d'),Q=[],k0=0;for(var q=0;q<8;q++){var c=document.createElement('canvas');c.width=260;c.height=200;var g=c.getContext('2d'),I=g.createImageData(260,200),D=I.data;for(var i=0;i<D.length;i+=4){var b=azar(),z=b<.42?b*50:60+azar()*195,h=azar();D[i]=h<.3?z*.35:z;D[i+1]=h>.6&&h<.82?z*.4:z;D[i+2]=h>.82?z*.4:Math.min(255,z*1.15);D[i+3]=255}g.putImageData(I,0,0);Q.push(c)}
+function cuadro(n){requestAnimationFrame(cuadro);if(document.hidden||n-k0<62)return;k0=n;var a=azar()<.5;cx.setTransform(a?-1:1,0,0,1,a?240:0,0);cx.drawImage(Q[azar()*8|0],-azar()*20,-azar()*20);cx.setTransform(1,0,0,1,0,0);if(md!=='ve'){var y=(n/14)%260-40;cx.fillStyle='rgba(255,235,255,.2)';cx.fillRect(0,y,240,22);cx.fillStyle='rgba(0,0,10,.28)';cx.fillRect(0,(y+120)%230,240,38)}}
+requestAnimationFrame(cuadro);
+/* Fallas al azar: ninguna dura más de dos segundos y nunca llegan a compás */
+var gs=[];function fin(){gs.forEach(clearTimeout);gs=[];im.className='';$('caja').style.transform='';$('ras').style.opacity=0;if(md==='ve')es.style.opacity=.085}
+function luego(f,t){gs.push(setTimeout(f,t))}function mueve(x){$('caja').style.transform=x}
+var FALLA={
+  salta:function(){var h=innerHeight,s=azar()<.5?-1:1;[.1,.32,.6,.86,.12,.05,0].forEach(function(z,i){luego(function(){mueve('translateY('+(s*z*h*.55).toFixed(0)+'px)')},i*48)});es.style.opacity=.3;luego(fin,400)},
+  rompe:function(){im.className='rgb';for(var i=0;i<4+azar()*5;i++)luego(function(){mueve('translateX('+((azar()-.5)*26).toFixed(1)+'px) skewX('+((azar()-.5)*9).toFixed(1)+'deg)')},i*55);luego(fin,520)},
+  nieve:function(){es.style.opacity=.75;luego(function(){es.style.opacity=.25},90+azar()*160);luego(function(){es.style.opacity=.6},300);luego(fin,420+azar()*300)},
+  cinta:function(){var r=$('ras').style,y=azar()*60,v=(azar()-.4)*3,i=0;(function f(){r.opacity=azar()<.15?0:.55+azar()*.35;r.bottom=(y+=v)+'%';r.backgroundPositionX=azar()*200+'px';if(++i<16+azar()*18)luego(f,60);else fin()})()},
+  gris:function(){im.className='gris';luego(function(){im.className=''},180+azar()*700);luego(function(){im.className='gris'},1000);luego(fin,1100+azar()*500)},
+  color:function(){im.className='raro';mueve('translateX(3px)');luego(fin,160+azar()*420)},
+  todo:function(){FALLA.rompe();es.style.opacity=.45;$('ras').style.bottom=azar()*70+'%';$('ras').style.opacity=.8}
+};
+function falla(k){fin();FALLA[k]()}
+/* Al paso de la canción: si va poquito corrido, el video corre o camina un momento hasta emparejarse; si va muy corrido, salta */
+var meta=null,DV=[],vel=1,velH=0;function rapidez(v){if(vel===v)return;vel=v;try{P.setPlaybackRate(v)}catch(e){}}
+setInterval(function(){
+  if(!listo||cargar||!meta||!meta.ve||P.getPlayerState()!==1){DV=[];if(listo&&vel!==1)rapidez(1);return}
+  if(vel!==1){if(Date.now()>=velH){rapidez(1);DV=[];velH=Date.now()+500}return}if(Date.now()<velH)return;
+  var n=Date.now();if(n-meta.n>4000)return;DV.push(meta.t+(n-meta.n)/1000-(P.getCurrentTime()||0));if(DV.length>5)DV.shift();if(DV.length<4)return;var x=DV.slice().sort(function(a,b){return a-b})[DV.length>>1],a=Math.abs(x);
+  if(a>1.8){if(n-salto>6000){salto=n;DV=[];rapidez(1);P.seekTo(Math.max(0,meta.t+(n-meta.n)/1000+.35),true)}}
+  else if(a>.2){velH=n+a*4000;rapidez(x>0?1.25:.75)}   // a 1.25 gana un cuarto de segundo por segundo
+},250);
+var MES=['ENE','FEB','MAR','ABR','MAY','JUN','JUL','AGO','SEP','OCT','NOV','DIC'],dd=function(n){return(n<10?'0':'')+n};
+setInterval(function(){
+  var n=Date.now(),s=estado(),h=new Date();if(md==='apa')return;
+  if(s===1){if(!tv0)tv0=n}else if(s!==3&&s!==2)tv0=0;
+  var m=!id||cargar||!tv0||n-tv0<1500?'nieve':!toca0?'pausa':s===1||s===3?'ve':'nieve';
+  if(m!==md){var a=md;fin();md=m;if(m==='ve'){clase('pre');setTimeout(function(){if(ani==='pre')clase('')},340);if(a==='nieve')ini=n;gT=n+3500+azar()*6000}pinta()}
+  if(md==='ve'&&n>gT){var F=Object.keys(FALLA);falla(F[azar()*F.length|0]);gT=n+(azar()<.25?700:2500+azar()*13000)}
+  var fr=md==='ve'&&n-ini<7000,o=function(i,t){if($(i).textContent!==t)$(i).textContent=t};
+  o('o1',md==='pausa'?'PAUSA ❚❚':fr?'PLAY ►':'');o('o2',fr||md==='nieve'&&id?'CH '+dd(X.ch||3):'');
+  o('o3',(fr||md==='pausa')&&n>volT?(h.getHours()<12?'AM ':'PM ')+dd(h.getHours()%12||12)+':'+dd(h.getMinutes())+'\n'+MES[h.getMonth()]+'. '+dd(h.getDate())+' 1987':'');
+  o('o4',md==='nieve'&&X.m?X.m:'');var b=Math.round((vol||0)/5);o('o5',n<volT?'VOL '+'▮'.repeat(b)+'▯'.repeat(20-b):'');
+},200);
+function mide(){im.style.transform='translate(-50%,-50%) scale('+(Math.max(innerHeight/252,innerWidth/448)*1.05).toFixed(4)+')'}addEventListener('resize',mide);mide();pinta();
 </script><script src="https://www.youtube.com/iframe_api"></script></body></html>

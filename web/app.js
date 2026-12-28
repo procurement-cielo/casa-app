@@ -412,7 +412,7 @@ function rBarM(t, a, art, play, v) {
   if (barArt !== art) { barArt = art; $('rb-c').style.backgroundImage = /^(https?:|data:image)/.test(art) ? `url("${art.replace(/["\\\n]/g, '')}")` : ''; } barra();
 }
 function barra() {
-  const c = document.body.classList, hay = (demo || !!S.ip) && !CAL, enc = ['ov', 'listo', 'alarma', 'visitas'].some(i => $(i).classList.contains('on')), pan = hay && act !== 'cuadro' && act !== 'musica'; c.toggle('barp', pan); c.toggle('barv', hay && (enc || pan || act === 'cuadro' && c.contains('shb'))); c.toggle('bare', hay && enc);
+  const c = document.body.classList, hay = (demo || !!S.ip) && !CAL, enc = ['ov', 'listo', 'alarma', 'visitas'].some(i => $(i).classList.contains('on')), pan = hay && act !== 'cuadro' && act !== 'musica' && act !== 'video'; c.toggle('barp', pan); c.toggle('barv', hay && (enc || pan || act === 'cuadro' && c.contains('shb'))); c.toggle('bare', hay && enc);
 }
 ['ov', 'listo', 'alarma', 'visitas'].forEach(i => new MutationObserver(barra).observe($(i), { attributes: true, attributeFilter: ['class'] })); new MutationObserver(barra).observe(document.body, { attributes: true, attributeFilter: ['class'] });
 function rBar() {
@@ -978,7 +978,7 @@ async function spSuena(d, body, mz) {
   d.c.eq = d.e.id; save(); const o = { method: 'PUT', body: JSON.stringify(body) }, u = '/me/player/play?device_id=' + d.e.id;
   try { await spApi(u, o, 0, d.c); } catch (x) { if (x.st !== 404 && x.st !== 502) throw x; await spApi('/me/player', { method: 'PUT', body: JSON.stringify({ device_ids: [d.e.id], play: false }) }, 0, d.c); await pausa(1200); await spApi(u, o, 0, d.c); }
   if (mz != null) pausa(900).then(() => spApi(`/me/player/shuffle?state=${mz}&device_id=${d.e.id}`, { method: 'PUT' }, 0, d.c)).catch(() => pausa(1500).then(() => spApi(`/me/player/shuffle?state=${mz}`, { method: 'PUT' }, 0, d.c))).catch(() => toast(mz ? 'Suena, pero Spotify no activó el aleatorio.' : 'Suena, pero Spotify dejó el aleatorio puesto.'));
-  if (d.c === spC()) $('toast').hidden = true; else toast(`Suena con la cuenta de ${d.c.n}.`); setTimeout(poll, 1200); setTimeout(poll, 3000); if (act === 'spot') ir('musica');
+  if (d.c === spC()) $('toast').hidden = true; else toast(`Suena con la cuenta de ${d.c.n}.`); setTimeout(poll, 1200); setTimeout(poll, 3000); if (act === 'spot' && deDonde === 'video') ir('video');     // si venían del video, vuelven al video; si no, se quedan escogiendo
   for (let i = 0; i < 3; i++) { await pausa(900); try { if (+JSON.parse(await wi('getPlayerStatus')).mute !== 1) break; await wi('setPlayerCmd:mute:0'); } catch (x) { } }     // si eligieron algo, que se oiga
 }
 /* ¿Esa cuenta está sonando en otra parte (el carro, los audífonos)? Spotify solo deja una a la vez: ponerla aquí la corta allá */
@@ -1009,7 +1009,7 @@ async function spPone(body, mz, igual) {
 const spFoto = x => { const i = (x.images || (x.album && x.album.images) || []); return (i[1] || i[0] || {}).url || ''; };
 function spFilas(L, tipo) {
   L = (L || []).filter(Boolean); if (!L.length) return '';
-  return tipo === 'track' ? `<div class="spc">${L.map((x, i) => { const k = 't' + spT + '_' + i; spI[k] = { t: 'track', x, L, i }; return `<div class="spf" data-q="${k}"><i>+ Cola</i><button data-s="${k}">${/^https:/.test(spFoto(x)) ? `<img alt="" loading="lazy" src="${esc(spFoto(x))}">` : ''}<span><b>${esc(x.name)}</b><small>${esc((x.artists || []).map(a => a.name).join(', '))}</small></span></button></div>`; }).join('')}</div>`
+  return tipo === 'track' ? `<div class="spc">${L.map((x, i) => { const k = 't' + spT + '_' + i; spI[k] = { t: 'track', x, L, i }; return `<div class="spf" data-q="${k}"><i>+ Cola</i><button data-s="${k}">${/^https:/.test(spFoto(x)) ? `<img alt="" loading="lazy" src="${esc(spFoto(x))}">` : ''}<span><b>${esc(x.name)}</b><small>${esc((x.artists || []).map(a => a.name).join(', '))}</small></span></button><button class="mas" data-c="${k}" aria-label="Agregar a la cola"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button></div>`; }).join('')}</div>`
     : `<div class="dgr">${L.map((x, i) => { const k = tipo[0] + spT + '_' + i + '_' + Object.keys(spI).length; spI[k] = { t: tipo, x }; return `<button data-s="${k}"><div class="cov" ${tipo === 'artist' ? 'style="border-radius:50%"' : ''}>${LP}${/^https:/.test(spFoto(x)) ? `<img alt="" loading="lazy" src="${esc(spFoto(x))}">` : ''}</div><b>${esc(x.name)}</b><small>${esc(tipo === 'album' ? (x.artists || []).map(a => a.name).join(', ') : tipo === 'playlist' ? (x.owner && x.owner.display_name) || 'Playlist' : 'Artista')}</small></button>`; }).join('')}</div>`;
 }
 const spSec = (t, h) => h ? `<h2>${t}</h2>${h}` : '';
@@ -1035,7 +1035,7 @@ function rLista(solo) {
     $('lt-p').onclick = () => ponLt(v, null, false); $('lt-a').onclick = () => ponLt(v, null, true); if ($('lt-m')) $('lt-m').onclick = () => mezclaLt(v);
   }
   const F = ltFil(v), T = F.slice(0, v.n); $('lt-n').textContent = [v.t === 'album' ? (v.x.artists || []).map(a => a.name).join(', ') : v.t === 'artist' ? 'Artista' : (v.x.owner || {}).display_name || '', v.tot && v.t !== 'artist' ? `${v.tot} ${v.tot === 1 ? 'canción' : 'canciones'}` : '', !v.listo && v.L.length ? `cargando, van ${v.L.length}` : ''].filter(Boolean).join(' · ');
-  $('lt-l').innerHTML = T.map(c => { const i = v.L.indexOf(c); return `<div class="spf" data-q="l${i}"><i>+ Cola</i><button data-l="${i}">${/^https:/.test(c.foto || '') ? `<img alt="" loading="lazy" src="${esc(c.foto)}">` : ''}<span><b>${esc(c.name)}</b><small>${esc(c.artists.map(a => a.name).join(', '))}</small></span></button></div>`; }).join(''); $('lt-l').querySelectorAll('img').forEach(i => i.onerror = () => i.remove());
+  $('lt-l').innerHTML = T.map(c => { const i = v.L.indexOf(c); return `<div class="spf" data-q="l${i}"><i>+ Cola</i><button data-l="${i}">${/^https:/.test(c.foto || '') ? `<img alt="" loading="lazy" src="${esc(c.foto)}">` : ''}<span><b>${esc(c.name)}</b><small>${esc(c.artists.map(a => a.name).join(', '))}</small></span></button><button class="mas" data-c="l${i}" aria-label="Agregar a la cola"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button></div>`; }).join(''); $('lt-l').querySelectorAll('img').forEach(i => i.onerror = () => i.remove());
   $('lt-e').textContent = v.mal || (F.length && !(S.colaN > 2) ? 'Deslicen una canción a la derecha para agregarla a la cola.' : !v.L.length ? (v.listo ? 'No tiene canciones.' : 'Cargando canciones…') : !F.length ? (v.listo ? 'No está en esta lista.' : 'Todavía no aparece; sigo cargando…') : '');
 }
 $('sp-l').addEventListener('scroll', () => { const e = $('sp-l'), v = spV; if (v && v.n < ltFil(v).length && e.scrollTop + e.clientHeight > e.scrollHeight - 500) { v.n += 80; rLista(true); } }, { passive: true });
@@ -1067,7 +1067,7 @@ async function rSpot() {
   try {
     let h; if (q) { const d = await spApi('/search?limit=10&type=track,album,playlist,artist&q=' + encodeURIComponent(q)); if (n !== spN) return; h = spSec('Canciones', spFilas(d.tracks && d.tracks.items, 'track')) + spSec('Álbumes', spFilas(d.albums && d.albums.items, 'album')) + spSec('Playlists', spFilas(d.playlists && d.playlists.items, 'playlist')) + spSec('Artistas', spFilas(d.artists && d.artists.items, 'artist')); }
     else { const no = () => null, [p, r, a] = await Promise.all([spApi('/me/playlists?limit=30'), spApi('/me/player/recently-played?limit=20').catch(no), spApi('/me/albums?limit=20').catch(no)]); if (n !== spN) return; const vis = {}; h = spSec('Sus playlists', spFilas([spGusta, ...((p && p.items) || [])], 'playlist')) + spSec('Lo último que sonó', spFilas(((r && r.items) || []).map(x => x.track).filter(x => x && !vis[x.uri] && (vis[x.uri] = 1)).slice(0, 8), 'track')) + spSec('Álbumes guardados', spFilas(((a && a.items) || []).map(x => x.album), 'album')); }
-    $('sp-l').innerHTML = h || '<p class="vac">No encontré nada.</p>'; $('sp-l').querySelectorAll('img').forEach(i => i.onerror = () => i.remove()); if (q) $('sp-l').scrollTop = 0;
+    $('sp-l').innerHTML = h || '<p class="vac">No encontré nada.</p>'; $('sp-l').querySelectorAll('img').forEach(i => i.onerror = () => i.remove()); spHora = Date.now(); if (q) $('sp-l').scrollTop = 0;
   } catch (e) { if (n === spN) $('sp-l').innerHTML = `<p class="vac">${esc(e.message === 'Failed to fetch' ? 'No hay internet.' : e.message)}</p>`; }
 }
 /* Deslizar una canción a la derecha la manda a la cola. Se pueden deslizar varias seguidas: entran en ese orden */
@@ -1082,10 +1082,12 @@ function encola(x) {
     ult = Date.now(); d.x = Math.max(0, x); d.b.style.transform = `translateX(${d.x < 110 ? d.x : 110 + (d.x - 110) * .25}px)`; const ya = d.x > 84; if (ya !== d.f.classList.contains('ya')) { d.f.classList.toggle('ya', ya); if (ya) tick(1); } });
   E.addEventListener('pointerup', () => suelta(true)); E.addEventListener('pointercancel', () => suelta(false)); }
 let spD = 0; $('sp-q').oninput = () => { spQ = $('sp-q').value; clearTimeout(spD); spD = setTimeout(rSpot, 450); }; $('sp-q').onkeydown = e => { if (e.key === 'Enter') { $('sp-q').blur(); clearTimeout(spD); rSpot(); } };
-$('sp-vo').onclick = () => { tick(1); if (spV) { const y = spV.desde; return rSpot().then(() => { $('sp-l').scrollTop = y; }); } ir('musica'); }; $('sp-ab').onclick = () => { tick(1); if (!N.abre()) toast('Spotify no está instalado en esta tablet.'); };
+$('sp-vo').onclick = () => { tick(1); if (spV) { const y = spV.desde; return rSpot().then(() => { $('sp-l').scrollTop = y; $('sp-vo').textContent = deDonde === 'video' ? 'Volver al video' : 'Volver'; }); } ir(deDonde); }; $('sp-ab').onclick = () => { tick(1); if (!N.abre()) toast('Spotify no está instalado en esta tablet.'); };
 $('sp-cu').onclick = e => { const i = e.target.dataset.i; if (i == null) return; tick(1); if (i === 'mas') return spEntrar(); if (i === 'lib') return libera(); if (+i === sp().i) { const b = e.target; if (b.dataset.s) { sp().cu.splice(+i, 1); sp().i = 0; save(); rSpot(); } else { b.dataset.s = 1; b.textContent = '¿Salir de esta cuenta?'; setTimeout(rSpot, 4000); } return; } sp().i = +i; save(); rSpot(); };
 $('sp-l').onclick = async e => {
-  if (Date.now() - desT < 350) return; const l = e.target.closest('[data-l]'); if (spV && l) return ponLt(spV, +l.dataset.l);
+  if (Date.now() - desT < 350) return; const co = e.target.closest('[data-c]'); if (co) { const k = co.dataset.c, x = k[0] === 'l' ? spV && spV.L[+k.slice(1)] : (spI[k] || {}).x; if (x) { tick(1); co.classList.add('ya'); setTimeout(() => co.classList.remove('ya'), 1600); encola(x); } return; }
+  const fi = e.target.closest('.spf'); if (fi) { $('sp-l').querySelectorAll('.spf.son').forEach(z => z.classList.remove('son')); fi.classList.add('son'); }
+  const l = e.target.closest('[data-l]'); if (spV && l) return ponLt(spV, +l.dataset.l);
   const a = e.target.closest('[data-s]'), z = a && spI[a.dataset.s]; if (!z) return; if (spI[a.dataset.s] && spI[a.dataset.s].t !== 'track') { tick(1); return abreLista(spI[a.dataset.s].t, spI[a.dataset.s].x); } if (demo) return toast('En la tablet, esto suena en el WiiM.');
   spPone({ uris: z.L.map(x => x.uri), offset: { position: z.i } });
 };
@@ -1227,7 +1229,7 @@ async function vidYt(c) {
   const Y = 'https://www.googleapis.com/youtube/v3/', K = '&key=' + encodeURIComponent(yKey()), d = await jF(Y + 'search?part=snippet&type=video&videoEmbeddable=true&maxResults=8&q=' + encodeURIComponent(`${c.a.split(',')[0]} ${c.t} official video`) + K), T = llano(c.t), A = llano(c.a.split(',')[0]), des = s => { const x = document.createElement('textarea'); x.innerHTML = String(s || '').replace(/</g, '&lt;'); return x.value; };
   let L = (d.items || []).filter(x => x.id && /^[\w-]{11}$/.test(x.id.videoId || '')).map((x, i) => { const n = llano(des(x.snippet.title)), ch = llano(des(x.snippet.channelTitle)); let p = -i; if (!n.includes(T) || !(n + ' ' + ch).includes(A)) return null; if (/\b(lyrics?|letra|audio|visuali[sz]er|karaoke|cover|reaction|live|en vivo|remix|tutorial|slowed|instrumental)\b/.test(n.replace(T, ''))) return null; if (/official|oficial/.test(n)) p += 6; if (ch.replace(/ /g, '').includes(A.replace(/ /g, ''))) p += 6; if (/\bvideo\b/.test(n)) p += 3; return { v: x.id.videoId, p }; }).filter(Boolean); if (!L.length) return [];
   const D = {}; ((await jF(Y + 'videos?part=contentDetails&id=' + L.map(x => x.v).join(',') + K)).items || []).forEach(x => { const z = /^PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$/.exec(x.contentDetails.duration) || []; D[x.id] = (+z[1] || 0) * 3600 + (+z[2] || 0) * 60 + (+z[3] || 0); });
-  if (c.len) L = L.filter(x => D[x.v] > c.len * .7 && D[x.v] < c.len + 200).map(x => (x.p -= Math.min(10, Math.abs(D[x.v] - c.len) / 5), x)); return L.sort((a, b) => b.p - a.p).slice(0, 4).map(x => x.v);
+  if (c.len) L = L.filter(x => D[x.v] > c.len * .7 && D[x.v] < c.len + 200).map(x => (x.p -= Math.min(12, Math.abs(D[x.v] - c.len) / 3), x)); return L.sort((a, b) => b.p - a.p).slice(0, 4).map(x => x.v);
 }
 /* v: opciones; i: cuál va; o: segundos de ajuste; yt: ya se buscó en YouTube */
 const vidBus = {}; let vdF = '';
@@ -1237,22 +1239,53 @@ async function busca1(c) {
   catch (er) { vdF = 'No hay internet.'; setTimeout(() => delete vidBus[c.k], 20000); return null; }
 }
 let vdK = '', vdE = null, vdR = '', vdMal = 0, vdPide = false;
-function vidEntra() { vdK = ''; vdR = ''; vidTic(); }
+/* El video va en dos lugares: la tele grande y el círculo del cuadro. En el círculo manda lo último que escogieron: carátula o video (S.cir) */
+const enCirculo = () => act === 'cuadro' && S.cir === 'v' && N && N.tvClara && tocando && !['shb', 'gal'].some(x => document.body.classList.contains(x)) && !$('visitas').classList.contains('on');
+function vidEntra() { if (!vdPide) vdK = ''; vdR = ''; if (act === 'video') { if (S.cir !== 'v') { S.cir = 'v'; save(); } nieve(); mando(); } vidTic(); }
+/* Los controles salen al tocar y se esconden solos */
+let maH = 0; function mando() { $('video').classList.add('mando'); clearTimeout(maH); maH = setTimeout(() => $('video').classList.remove('mando'), 5000); }
+addEventListener('pointerdown', () => { if (act === 'video') mando(); }, true);
+/* Deslizar el círculo cambia entre carátula y video */
+{ let d = null, ya = 0; const C = $('cen'); C.addEventListener('pointerdown', e => { d = tocando ? { x: e.clientX, y: e.clientY } : null; });
+  addEventListener('pointerup', e => { if (!d) return; const x = e.clientX - d.x, y = e.clientY - d.y; d = null; if (Math.abs(x) < 45 || Math.abs(x) < Math.abs(y) * 1.3) return; ya = Date.now(); tick(1);
+    if (S.cir !== 'v' && !(N && N.tvClara) && !demo) return toast('Para ver el video aquí falta instalar la versión 7 de la app.'); S.cir = S.cir === 'v' ? 'c' : 'v'; save(); C.style.setProperty('--dx', (x > 0 ? 40 : -40) + '%'); C.classList.add('desliza'); setTimeout(() => C.classList.remove('desliza'), 230); if (S.cir === 'v') { vdK = ''; vdR = ''; vidTic(); } else vidFuera(); });
+  addEventListener('pointercancel', () => d = null); C.addEventListener('click', e => { if (Date.now() - ya < 400) { e.stopImmediatePropagation(); e.preventDefault(); } }, true); }
 function vidFuera() { vdR = ''; if (N && N.tvFuera && vdPide) N.tvFuera(); vdPide = false; }
-const vidCaja = on => { const h = $('vd-c').getBoundingClientRect(), al = Math.min(h.height, h.width * 9 / 16), an = al * 16 / 9, k = on ? [h.left + (h.width - an) / 2, h.top + (h.height - al) / 2, an, al].map(x => Math.round(x * 10) / 10) : [0, 0, 0, 0], s = k.join(); if (s === vdR) return; vdR = s; if (on) vdPide = true; else if (!vdPide) return; N.tvAbre(...k); };
-async function vidTic() {
-  if (act !== 'video') return; const c = cancion(), tapa = $('ov').classList.contains('on') || $('listo').classList.contains('on') || $('alarma').classList.contains('on') || viaje || document.hidden;
-  $('vd-t').textContent = $('ct2').textContent; $('vd-a').textContent = $('ca2').textContent; const art = $('cov2').querySelector('img'); $('vd-f').style.backgroundImage = art ? `url("${art.src.replace(/["\\]/g, '')}")` : ''; if (demo) { $('vd-m').textContent = 'En la tablet, aquí se ve el video de la canción, sin sonido y al paso de la música.'; return; }
-  if (!c) { vdE = null; $('video').classList.remove('hay'); $('vd-m').textContent = 'Cuando suene una canción, aquí sale su video.'; return vidCaja(false); }
-  if (c.k !== vdK) { vdK = c.k; vdE = null; vdMal = 0; } if (!vdE) { $('vd-m').textContent = vdF || 'Buscando el video…'; const e = await busca1(c); if (vdK !== c.k || act !== 'video') return; vdE = e; }
-  const id = vdE && vdE.v[vdE.i]; $('video').classList.toggle('hay', !!id); if (!id) { if (vdE) $('vd-m').textContent = vdF || (yKey() ? 'No encontré el video de esta canción.' : 'Esta no la encontré. Con una clave gratis de YouTube, en Ajustes, salen casi todas.'); return vidCaja(false); }
-  vidCaja(!tapa); if (!vdPide) return; try {
-    const r = JSON.parse(JSON.parse(await call('tvDi', `window.tic?tic(${JSON.stringify(id)},${(posAhora() + (vdE.o || 0)).toFixed(2)},${M.st === 'play' && !tapa}):'{}'`)) || '{}'); if (r.id !== id) { if (++vdMal === 25) toast('YouTube no responde. Revisen el internet.'); return; } if (r.s === 1) vdMal = 0;
-    if (r.er) { vdE.i++; vdE.t = Date.now(); guardaVC(); vdE = null; }          // ese no se deja ver fuera de YouTube: sigue el otro
-  } catch (e) { if (e.message === 'cerrado') vdR = ''; }
+const vidCaja = on => { const h = $(act === 'video' ? 'vd-c' : 'cen').getBoundingClientRect(), k = on ? [h.left, h.top, h.width, h.height].map(x => Math.round(x * 10) / 10) : [0, 0, 0, 0], s = k.join(); if (s === vdR) return; vdR = s; if (on) vdPide = true; else if (!vdPide) return; N.tvAbre(...k); };
+/* Muchos videos traen intro o partes habladas que la canción no tiene. SponsorBlock (sponsor.ajay.app, datos de su comunidad) dice en qué segundos están,
+   y con eso se sabe a qué parte del video corresponde cada momento de la canción. Se pregunta con un pedacito del código, así no se dice qué video es */
+async function vidPartes(e, id) {
+  const G = e.sg || (e.sg = {}); if (G[id]) return; G[id] = []; try {
+    const h = [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(id)))].map(x => x.toString(16).padStart(2, '0')).join('').slice(0, 4), L = await jF(`https://sponsor.ajay.app/api/skipSegments/${h}?categories=${encodeURIComponent('["music_offtopic"]')}&actionTypes=${encodeURIComponent('["skip"]')}`), x = (Array.isArray(L) ? L : []).find(z => z.videoID === id);
+    const S1 = ((x && x.segments) || []).map(z => z.segment).filter(z => Array.isArray(z) && z.length === 2 && z.every(Number.isFinite) && z[1] - z[0] > .3).sort((a, b) => a[0] - b[0]), R = []; S1.forEach(z => { const u = R[R.length - 1]; if (u && z[0] <= u[1] + .3) u[1] = Math.max(u[1], z[1]); else R.push([z[0], z[1]]); }); G[id] = R.slice(0, 20); guardaVC();
+  } catch (er) { if (er.st !== 404) setTimeout(() => delete G[id], 60000); else guardaVC(); }
 }
-$('vd-s').onclick = () => { tick(1); ir('cuadro'); }; $('vd-o').onclick = () => { tick(1); if (!vdE) return; vdE.i++; guardaVC(); vdE = null; vidTic(); };
-[['vd-m1', -1], ['vd-p1', 1]].forEach(x => $(x[0]).onclick = () => { tick(1); if (!vdE) return; vdE.o = clamp((vdE.o || 0) + x[1], -90, 90); guardaVC(); toast(vdE.o ? `Video ${Math.abs(vdE.o)} s ${vdE.o > 0 ? 'adelantado' : 'atrasado'}` : 'Video en su tiempo original'); });
+const enVideo = (e, id, t) => { let v = t; ((e.sg || {})[id] || []).forEach(z => { if (z[0] <= v + .25) v += z[1] - z[0]; }); return v + (e.o || 0); };
+/* El WiiM dice por dónde va con pequeños brincos: se usa la mediana de las últimas lecturas */
+let vpL = [], vpK = ''; function posFina(k) { const n = Date.now() / 1000, x = posAhora() - n; if (M.st !== 'play') { vpL = []; return x + n; } if (k !== vpK || (vpL.length && Math.abs(x - mediana(vpL.slice())) > 1.2)) { vpK = k; vpL = []; } vpL.push(x); if (vpL.length > 7) vpL.shift(); return mediana(vpL.slice()) + n; }
+/* La escena mide 1138 x 712 y se escala entera. Se corre un poquito cada tanto, para no marcar la pantalla */
+function vidEscala() { const v = $('video'), q = Math.floor(Date.now() / 120000) % 4, k = Math.min(v.clientWidth / 1138, v.clientHeight / 712); $('vd-e').style.transform = `translate(${[0, 3, 0, -3][q]}px,${[0, 0, 2, 0][q]}px) scale(${k.toFixed(4)})`; }
+/* La nieve de Casa se ve solo cuando la ventana del video no está encima */
+let vxH = 0; function nieve() { clearInterval(vxH); const c = $('vd-x').getContext('2d'), I = c.createImageData(220, 165), D = new Uint32Array(I.data.buffer); vxH = setInterval(() => { if (act !== 'video') return clearInterval(vxH); if (vdPide && vdR[0] !== '0' || document.hidden) return; for (let i = 0; i < D.length; i++) { const a = Math.random(), z = a < .42 ? a * 50 : 60 + (a * 7919 % 1) * 195, h = a * 104729 % 1; D[i] = 0xff000000 | (h > .8 ? z * .4 : z) << 16 | (h > .6 && h < .8 ? z * .4 : z) << 8 | (h < .3 ? z * .4 : z); } c.putImageData(I, 0, 0); const y = Date.now() / 14 % 230 - 30; c.fillStyle = 'rgba(255,235,255,.2)'; c.fillRect(0, y, 220, 20); }, 70); }
+let vdCh = 5, vdYa = 0, vdTq = 0;
+const dVd = Dial($('vd-vo'), { min: 0, max: 100, step: 1, ticks: 20, label: 'Volumen', html: v => `<div class="num">${v}</div>`, on: v => { M.vol = v; volHold = Date.now(); dVol.set(v); clearTimeout(volT); volT = setTimeout(() => { if (!demo) wi('setPlayerCmd:vol:' + v).catch(() => toast('El WiiM no respondió.')); vidTic(); }, 90); } });
+/* La perilla de canales cambia de canción: hacia la derecha la siguiente, hacia la izquierda la anterior. Un giro largo cuenta como uno */
+let kaT = 0, kaD = 0; const dKa = Dial($('vd-k'), { min: 2, max: 13, step: 1, ticks: 11, label: 'Canal: cambia de canción', html: v => `<div class="num">${v}</div>`, on: v => { kaD += v > vdCh ? 1 : -1; vdCh = v; clearTimeout(kaT); kaT = setTimeout(() => { const d = kaD; kaD = 0; vdYa = Date.now(); if (d) cmd(d > 0 ? 'next' : 'prev'); }, 380); } });
+const canal = d => { tick(1); vdYa = Date.now(); vdCh = (vdCh - 2 + d + 12) % 12 + 2; dKa.set(vdCh); cmd(d > 0 ? 'next' : 'prev'); };
+async function vidTic() {
+  const cir = enCirculo(); if (act !== 'video' && !cir) { if (vdPide) vidFuera(); return; } const c = cancion(), tapa = $('ov').classList.contains('on') || $('listo').classList.contains('on') || $('alarma').classList.contains('on') || viaje || document.hidden, dice = (m, hay) => { $('vd-m').textContent = m; $('video').classList.toggle('hay', !!hay); };
+  if (!cir) vidEscala(); if (!dVd.held && Date.now() - volHold > 2500) dVd.set(M.vol); $('vd-t').textContent = $('ct2').textContent; $('vd-a').textContent = $('ca2').textContent; if (demo) return dice('Sintonizando…', true);
+  const manda = async (id, t, m) => { vidCaja(!tapa && !(cir && m && m !== 'Sintonizando…')); if (!vdPide) return {}; try { const z = JSON.parse(JSON.parse(await call('tvDi', `window.tic?tic(${JSON.stringify(id)},${t.toFixed(2)},${M.st === 'play' && !tapa},${JSON.stringify({ m, ch: vdCh, vol: M.vol, cir })}):'{}'`)) || '{}'), q = z.toq || 0; if (q && q !== vdTq) { vdTq = q; ult = Date.now(); document.body.classList.remove('quieto'); if (act === 'video') mando(); } return z; } catch (e) { if (e.message === 'cerrado') vdR = ''; return {}; } };
+  if (!c) { vdE = null; const m = 'Cuando suene una canción, aquí sale su video.'; dice(m); return manda('', 0, m); }
+  if (c.k !== vdK) { if (vdK && Date.now() - vdYa > 4000) vdCh = (vdCh - 1) % 12 + 2; dKa.set(vdCh); vdK = c.k; vdE = null; vdMal = 0; }
+  if (!vdE) { const m = vdF || 'Sintonizando…'; dice(m); manda('', 0, m); const e = await busca1(c); if (vdK !== c.k || (act !== 'video' && !enCirculo())) return; vdE = e; }
+  const id = vdE && vdE.v[vdE.i]; if (!id) { const m = vdF || (!vdE ? 'Sintonizando…' : yKey() ? 'No encontré el video de esta canción.' : 'Esta no la encontré. Con una clave gratis de YouTube, en Ajustes, salen casi todas.'); dice(m); return manda('', 0, m); }
+  dice('Sintonizando…', true); vidPartes(vdE, id); const r = await manda(id, enVideo(vdE, id, posFina(c.k)), ''); if (!r.id && r.id !== '') return; if (r.id !== id) { if (++vdMal === 25) toast('YouTube no responde. Revisen el internet.'); return; } if (r.s === 1) vdMal = 0;
+  if (r.er && vdE) { vdE.i++; vdE.t = Date.now(); guardaVC(); vdE = null; }          // ese no se deja ver fuera de YouTube: sigue el otro
+}
+$('vd-s').onclick = () => { tick(1); ir('musica'); }; $('vd-bu').onclick = () => { tick(1); ir('spot'); }; $('vd-o').onclick = () => { tick(1); if (!vdE) return; vdE.i++; guardaVC(); vdE = null; vidTic(); };
+$('vd-an').onclick = () => canal(-1); $('vd-si').onclick = () => canal(1); $('vd-y').onclick = () => { toggle(); setTimeout(vidTic, 250); };
+[['vd-m1', -1], ['vd-p1', 1]].forEach(x => $(x[0]).onclick = () => { tick(1); if (!vdE) return; vdE.o = clamp((vdE.o || 0) + x[1] / 2, -90, 90); guardaVC(); toast(vdE.o ? `Video ${fmt(Math.abs(vdE.o))} s ${vdE.o > 0 ? 'adelantado' : 'atrasado'}` : 'Video en su tiempo original'); });
 
 /* ---------- Rutinas: música, volumen, subwoofer y luz de un solo toque. A una hora solo si lo piden ---------- */
 const RUT0 = [{ id: 'r1', n: 'Buenos días', q: 'morning acoustic coffee', vol: 22, luz: 0, p: 'cafe' }, { id: 'r2', n: 'Cena', q: 'dinner jazz', vol: 25, luz: .35, p: '' }, { id: 'r3', n: 'Fiesta', q: 'fiesta latina', vol: 45, luz: 1, p: '' }, { id: 'r4', n: 'A dormir', q: '', vol: null, luz: .03, p: '', para: true }];
@@ -1797,31 +1830,32 @@ function escena(i) {
 }
 
 /* ---------- Navegación, reposo ---------- */
-let act = 'cuadro', ult = Date.now();
+/* Casa recuerda de dónde venían y en qué parte de la lista estaban */
+let act = 'cuadro', ult = Date.now(), deDonde = 'musica', spY = 0, spHora = 0;
 const luzR = () => S.luz && Date.now() - S.luz.t < 6 * 36e5 ? S.luz.v : -1, brillo = () => { if (!N) return; const h = new Date().getHours(), n = h >= 22 || h < 5, L = luzR(), re = n ? .03 : .35; N.bright(act === 'cuadro' && !S.vis && !sonando && Date.now() - ult > 60000 ? (L > 0 ? Math.min(L, re) : re) : L); };
 /* Cambiar de pantalla: la esfera es siempre la misma pieza y cambia de oficio (reloj, café, volumen, temporizador). Lo demás se abre como un iris desde donde tocaron */
 const ESF = { cuadro: 'aro', cafe: 'd-size', musica: 'd-vol', cocina: 'd-min' }, CAR = { cuadro: 'cov1', musica: 'cov2' }; let toque = { x: 0, y: 0, t: 0 };
 addEventListener('pointerdown', e => { toque = { x: e.clientX, y: e.clientY, t: Date.now() }; }, true);
 function piezas(s, con) { document.querySelectorAll('[data-vt]').forEach(e => { e.style.viewTransitionName = ''; delete e.dataset.vt; }); if (!s) return; const p = (id, n) => { if (id) { $(id).style.viewTransitionName = n; $(id).dataset.vt = 1; } }; p(ESF[s], 'esfera'); if (con) p(CAR[s], 'cara'); }
 function ir(s) {
-  const de = act; act = s; if (de === s || document.hidden || matchMedia('(prefers-reduced-motion:reduce)').matches) return muestra(s);
+  const de = act; if (s === 'spot' && de !== s) deDonde = de === 'video' ? de : 'musica'; if (de === 'spot' && s !== de) spY = $('sp-l').scrollTop; act = s; try { sessionStorage.setItem('casaP', JSON.stringify([s, Date.now()])); } catch (e) { } if (de === s || document.hidden || matchMedia('(prefers-reduced-motion:reduce)').matches) return muestra(s);
   if (!document.startViewTransition) { muestra(s); const e = $(s === 'casa' ? 'casap' : s); if (e.animate) e.animate([{ opacity: 0, transform: 'scale(.975)' }, {}], { duration: 420, easing: 'cubic-bezier(.22,.8,.24,1)' }); return; }
   finGiro(); const h = document.documentElement, b = document.querySelector('main').getBoundingClientRect(), mio = Date.now() - toque.t < 900, centro = s === 'cuadro' || !mio, con = tocando && CAR[de] && CAR[s];
   h.style.setProperty('--ix', (centro ? b.width / 2 : toque.x - b.left) + 'px'); h.style.setProperty('--iy', (centro ? b.height / 2 : toque.y - b.top) + 'px'); h.style.setProperty('--it', mio ? '.68s' : '1.5s'); piezas(de, con);
   const v = viaje = document.startViewTransition(() => { muestra(s); piezas(s, con); }), fin = () => { if (viaje === v) { viaje = null; piezas(); } }; v.ready.catch(() => { }); v.finished.then(fin, fin);
 }
-function muestra(s) { document.body.classList.toggle('encu', s === 'cuadro'); ['cuadro', 'cafe', 'musica', 'vinos', 'cocina', 'casa', 'spot', 'letra', 'video'].forEach(x => { $(x === 'casa' ? 'casap' : x).classList.toggle('on', x === s); if ($('n-' + x)) $('n-' + x).setAttribute('aria-pressed', x === s || x === 'musica' && (s === 'spot' || s === 'letra' || s === 'video')); }); if (s !== 'video') vidFuera(); else vidEntra(); if (s === 'musica') { poll(); if (!demo && M.on) traePresets(); } atiende(); caben(); if (s === 'musica') subEntra(); if (s === 'vinos') rVinos(); if (s === 'cocina') rTem(); if (s === 'casa') rNotas(); if (s === 'spot') spV ? rLista() : rSpot(); if (s === 'letra') { leI = -2; traeLetra(); rLetra(); } brillo(); barra(); }
+function muestra(s) { document.body.classList.toggle('encu', s === 'cuadro'); document.body.classList.toggle('vid', s === 'video'); ['cuadro', 'cafe', 'musica', 'vinos', 'cocina', 'casa', 'spot', 'letra', 'video'].forEach(x => { $(x === 'casa' ? 'casap' : x).classList.toggle('on', x === s); if ($('n-' + x)) $('n-' + x).setAttribute('aria-pressed', x === s || x === 'musica' && (s === 'spot' || s === 'letra' || s === 'video')); }); if (s === 'video' || enCirculo()) vidEntra(); else vidFuera(); if (s === 'musica') { poll(); if (!demo && M.on) traePresets(); } atiende(); caben(); if (s === 'musica') subEntra(); if (s === 'vinos') rVinos(); if (s === 'cocina') rTem(); if (s === 'casa') rNotas(); if (s === 'spot') { const y = spY; if (spV) rLista(); else if (!spHora || Date.now() - spHora > 600000 || spQ !== $('sp-q').value) rSpot(); $('sp-l').scrollTop = y; $('sp-vo').textContent = deDonde === 'video' && !spV ? 'Volver al video' : 'Volver'; } if (s === 'letra') { leI = -2; traeLetra(); rLetra(); } brillo(); barra(); }
 ['cuadro', 'cafe', 'musica', 'vinos', 'cocina', 'casa'].forEach(x => $('n-' + x).onclick = () => { tick(1); ir(x); }); $('n-set').onclick = () => { tick(1); ajustes(); };
-$('p-cafe').onclick = () => { tick(1); ir('cafe'); }; $('mus').onclick = $('cen').onclick = () => { if (M.st === 'play') ir('musica'); else if (B) ir('cafe'); };
+$('p-cafe').onclick = () => { tick(1); ir('cafe'); }; $('mus').onclick = () => { if (M.st === 'play') ir('musica'); else if (B) ir('cafe'); }; $('cen').onclick = () => { if (M.st === 'play') ir(enCirculo() ? 'video' : 'musica'); else if (B) ir('cafe'); };
 ['pointerdown', 'keydown'].forEach(t => addEventListener(t, () => { ult = Date.now(); document.body.classList.remove('quieto'); brillo(); }, true));
 let n = 0; setInterval(() => {
-  n++; rVelas(); rFalta(); if (n % 15 === 0) despiertos(); vidTic(); if (n % 20 === 0) rutHora(); reloj(); atiende(); sigueVinilo(); cadaSegundo(n); if (act === 'video' && tocando) ult = Math.max(ult, Date.now() - 60000); if (act === 'letra') { if (tocando) ult = Math.max(ult, Date.now() - 60000); traeLetra(); } else if (S.frase && tocando && !document.hidden && (act === 'cuadro' || act === 'musica')) traeLetra(); document.body.classList.toggle('quieto', (act === 'cuadro' || (act === 'letra' || act === 'video') && tocando) && Date.now() - ult > 15000); if (M.st === 'play' && M.len) { M.pos = Math.min(M.len, M.pos + 1000); if (demo) rMus(); }
+  n++; rVelas(); rFalta(); if (n % 15 === 0) despiertos(); vidTic(); if (n % 20 === 0) rutHora(); reloj(); atiende(); sigueVinilo(); cadaSegundo(n); if (act === 'video' && (tocando || Date.now() - ult < 18e5)) { if (tocando) ult = Math.max(ult, Date.now() - 60000); } if (act === 'letra') { if (tocando) ult = Math.max(ult, Date.now() - 60000); traeLetra(); } else if (S.frase && tocando && !document.hidden && (act === 'cuadro' || act === 'musica')) traeLetra(); document.body.classList.toggle('quieto', (act === 'cuadro' || (act === 'letra' || act === 'video') && tocando) && Date.now() - ult > 15000); if (M.st === 'play' && M.len) { M.pos = Math.min(M.len, M.pos + 1000); if (demo) rMus(); }
   if (n % (act === 'musica' || act === 'letra' || act === 'video' ? 2 : 5) === 0 && !demo) poll(); if (n % 20 === 0) brillo(); aplicaSiPuede();
   if (N && n > 3600 && new Date().getHours() === 4 && M.st !== 'play' && !B) location.reload();   // refresco diario de madrugada
-  if (act !== 'cuadro' && !$('ov').classList.contains('on') && !$('listo').classList.contains('on') && Date.now() - ult > (act === 'musica' && M.st === 'play' && !dVol.held && !dSub.held ? 30000 : S.idle * 60000)) ir('cuadro');
+  if (act !== 'cuadro' && !$('ov').classList.contains('on') && !$('listo').classList.contains('on') && Date.now() - ult > (act === 'musica' && M.st === 'play' && !dVol.held && !dSub.held ? 30000 : act === 'spot' ? Math.max(5, S.idle) * 60000 : act === 'video' ? 18e5 : S.idle * 60000)) ir(act === 'spot' && deDonde === 'video' && tocando ? 'video' : 'cuadro');
 }, 1000);
 if (demo) { document.body.classList.add('demo'); $('esc').hidden = false; $('esc').innerHTML = '<span>Probar escenario:</span>' + ESC.map(e => `<button>${e[0]}</button>`).join(''); $('esc').querySelectorAll('button').forEach((b, i) => b.onclick = () => escena(i)); }
-ejemplos(); reloj(); rCafe(); rWifi(); rTem(); rNotas(); rClima(); if (S.vis && !demo) visitas(true); celAbre(); requestAnimationFrame(animaLetra); if (N && N.vuelta) window.spotifyVuelve(); rMus(); demo ? escena(4) : ir('cuadro'); poll(); requestAnimationFrame(anima);
+ejemplos(); reloj(); rCafe(); rWifi(); rTem(); rNotas(); rClima(); if (S.vis && !demo) visitas(true); celAbre(); requestAnimationFrame(animaLetra); if (N && N.vuelta) window.spotifyVuelve(); rMus(); let casaP = null; try { casaP = JSON.parse(sessionStorage.getItem('casaP')); } catch (e) { } demo ? escena(4) : ir(casaP && casaP[0] === 'video' && Date.now() - casaP[1] < 4 * 36e5 && N && N.tvAbre ? 'video' : 'cuadro'); poll(); requestAnimationFrame(anima);
 if (window.CASA && window.CASA.nombres) { $('casa').textContent = window.CASA.nombres; }
 if (N && N.arranco) setTimeout(() => N.arranco(), 3000);   // si no llega aquí, la tablet vuelve a la versión anterior
 }
