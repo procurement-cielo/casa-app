@@ -19,7 +19,7 @@ import org.json.*;
 
 public class Main extends Activity {
     static final String ORIGEN = "https://casa.local/";
-    static final int NATIVA = 9;   // subir solo cuando cambia el código Java
+    static final int NATIVA = 10;   // subir solo cuando cambia el código Java
     static final String ACTUALIZA = "https://raw.githubusercontent.com/procurement-cielo/casa-app/main/web/";
     final Handler reloj = new Handler(Looper.getMainLooper()); volatile Ota ota;
     WebView w; Vibrator vib; SharedPreferences prefs;
@@ -147,6 +147,11 @@ public class Main extends Activity {
         @JavascriptInterface public String puertaLee() { return Puerta.saca(); }
         @JavascriptInterface public void puertaPide() { runOnUiThread(new Runnable() { public void run() { try { startActivity(new Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS")); } catch (Exception e) { } } }); }
         @JavascriptInterface public boolean puertaApp() { Intent a = Puerta.app(Main.this); final Intent i = a != null ? a : new Intent(Intent.ACTION_VIEW, android.net.Uri.parse("market://search?q=EZVIZ&c=apps")); runOnUiThread(new Runnable() { public void run() { try { startActivity(i); } catch (Exception e) { } } }); return a != null; }
+        /** Abre la app oficial de cada cosa. Solo estas cuatro. Si no está instalada, no hace nada y devuelve false. */
+        @JavascriptInterface public boolean appAbre(String k) {
+            String p = "tapo".equals(k) ? "com.tplink.iot" : "alexa".equals(k) ? "com.amazon.dee.app" : "wiim".equals(k) ? "com.linkplay.wiimhome" : null; final Intent i = "ezviz".equals(k) ? Puerta.app(Main.this) : p == null ? null : getPackageManager().getLaunchIntentForPackage(p);
+            if (i == null) return false; runOnUiThread(new Runnable() { public void run() { try { startActivity(i); } catch (Exception e) { } } }); return true;
+        }
         /** Lista de canciones de un álbum (catálogo público de iTunes). Solo acepta un número. */
         @JavascriptInterface public void disco(String id, final String album) { corre(nube, id, new Tarea() { public String run() throws Exception {
             if (!album.matches("\\d{3,15}")) throw new IOException("Álbum inválido.");
