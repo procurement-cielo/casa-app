@@ -1309,13 +1309,13 @@ async function saltaA(v, x) {
 }
 const canal = d => { tick(1); vdYa = Date.now(); vdCh = (vdCh - 2 + d + 12) % 12 + 2; cmd(d > 0 ? 'next' : 'prev'); };
 async function vidTic() {
-  const cir = enCirculo(); if (act !== 'video' && !cir) { if (vdPide) vidFuera(); return; } const c = cancion(), tapa = $('ov').classList.contains('on') || $('listo').classList.contains('on') || $('alarma').classList.contains('on') || viaje || document.hidden, dice = (m, hay) => { $('vd-m').textContent = m; $('video').classList.toggle('hay', !!hay); };
+  const cir = enCirculo(); if (act !== 'video' && !cir) { if (vdPide) vidFuera(); return; } const c = cancion(), tapa = $('ov').classList.contains('on') || $('listo').classList.contains('on') || $('alarma').classList.contains('on') || viaje || document.hidden, dice = (m, hay) => { $('vd-m').textContent = m; $('vd-m').style.fontSize = m === 'NO SIGNAL' ? '52px' : ''; $('video').classList.toggle('hay', !!hay); };
   if (!cir) vidEscala(); if (!dVd.held && Date.now() - volHold > 2500) dVd.set(M.vol); $('vd-t').textContent = $('ct2').textContent; $('vd-a').textContent = $('ca2').textContent; if (demo) return dice('Sintonizando…', true);
   const manda = async (id, t, m) => { vidCaja(!tapa && !(cir && m && m !== 'Sintonizando…')); if (!vdPide) return {}; try { const z = JSON.parse(JSON.parse(await call('tvDi', `window.tic?tic(${JSON.stringify(id)},${t.toFixed(2)},${M.st === 'play' && !tapa},${JSON.stringify({ m, ch: vdCh, vol: M.vol, cir, ma: !cir && $('video').classList.contains('mando') })}):'{}'`)) || '{}'), q = z.toq || 0; if (q && q !== vdTq) { vdTq = q; ult = Date.now(); document.body.classList.remove('quieto'); if (act === 'video') mando(); } if (z.atr && z.atr !== vdAt) { vdAt = z.atr; vidVuelve(); } return z; } catch (e) { if (e.message === 'cerrado') vdR = ''; return {}; } };
-  if (!c) { vdE = null; const m = 'Cuando suene una canción, aquí sale su video.'; dice(m); return manda('', 0, m); }
+  if (!c) { vdE = null; const m = 'NO SIGNAL'; dice(m); return manda('', 0, m); }
   if (c.k !== vdK) { if (vdK && Date.now() - vdYa > 4000) vdCh = (vdCh - 1) % 12 + 2; if (!cir) setTimeout(() => vecinas(), 2500); vdK = c.k; vdE = null; vdMal = 0; }
   if (!vdE) { const m = vdF || 'Sintonizando…'; dice(m); manda('', 0, m); const e = await busca1(c); if (vdK !== c.k || (act !== 'video' && !enCirculo())) return; vdE = e; }
-  const id = vdE && vdE.v[vdE.i]; if (!id) { const m = vdF || (!vdE ? 'Sintonizando…' : yKey() ? 'No encontré el video de esta canción.' : 'Esta no la encontré. Con una clave gratis de YouTube, en Ajustes, salen casi todas.'); dice(m); return manda('', 0, m); }
+  const id = vdE && vdE.v[vdE.i]; if (!id) { const m = vdF || (!vdE ? 'Sintonizando…' : yKey() ? 'NO SIGNAL' : 'Esta no la encontré. Con una clave gratis de YouTube, en Ajustes, salen casi todas.'); dice(m); return manda('', 0, m); }
   dice('Sintonizando…', true); vidPartes(vdE, id); const r = await manda(id, enVideo(vdE, id, posFina(c.k)), ''); if (!r.id && r.id !== '') return; if (r.id !== id) { if (++vdMal === 25) toast('YouTube no responde. Revisen el internet.'); return; } if (r.s === 1) vdMal = 0;
   if (r.er && vdE) { vdE.i++; vdE.t = Date.now(); guardaVC(); vdE = null; }          // ese no se deja ver fuera de YouTube: sigue el otro
 }

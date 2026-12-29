@@ -85,7 +85,7 @@ setInterval(function(){
   var fr=md==='ve'&&n-ini<7000,o=function(i,t){if($(i).textContent!==t)$(i).textContent=t};
   o('o1',md==='pausa'?'PAUSA ❚❚':fr?'PLAY ►':'');o('o2',fr||md==='nieve'&&id?'CH '+dd(X.ch||3):'');
   o('o3',(fr||md==='pausa')&&n>volT?(h.getHours()<12?'AM ':'PM ')+dd(h.getHours()%12||12)+':'+dd(h.getMinutes())+'\n'+MES[h.getMonth()]+'. '+dd(h.getDate())+' 1987':'');
-  o('o4',md==='nieve'&&X.m?X.m:'');var b=Math.round((vol||0)/5);o('o5',n<volT?'VOL '+'▮'.repeat(b)+'▯'.repeat(20-b):'');
+  o('o4',md==='nieve'&&X.m?X.m:'');$('o4').style.fontSize=X.m==='NO SIGNAL'?'1.6em':'';var b=Math.round((vol||0)/5);o('o5',n<volT?'VOL '+'▮'.repeat(b)+'▯'.repeat(20-b):'');
 },200);
 function mide(){im.style.transform='translate(-50%,-50%) scale('+(Math.max(innerHeight/252,innerWidth/448)*1.05).toFixed(4)+')'}addEventListener('resize',mide);mide();pinta();
 </script><script src="https://www.youtube.com/iframe_api"></script></body></html>
