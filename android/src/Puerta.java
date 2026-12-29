@@ -7,24 +7,24 @@ import android.service.notification.*;
 import java.util.*;
 import org.json.*;
 
-/** Avisos del llavín. Android entrega aquí todas las notificaciones; solo se miran las de la app de EZVIZ y las demás se descartan sin leerlas. */
+/** Avisos del llavín (EZVIZ) y de la alarma (Tapo). Android entrega aquí todas las notificaciones; solo se miran las de esas dos apps y las demás se descartan sin leerlas. */
 public class Puerta extends NotificationListenerService {
-    static final String APP = "com.ezviz";
     static final ArrayDeque<String> cola = new ArrayDeque<String>();
     static final LinkedHashMap<String, Long> vistos = new LinkedHashMap<String, Long>();
     static volatile Runnable avisa;
 
-    static boolean es(String p) { return p != null && (p.equals(APP) || p.startsWith(APP + ".")); }
+    static String de(String p) { return p == null ? null : p.toLowerCase(Locale.ROOT).contains("ezviz") ? "ezviz" : p.equals("com.tplink.iot") ? "tapo" : null; }
+    static Intent app(Context c) { for (android.content.pm.PackageInfo p : c.getPackageManager().getInstalledPackages(0)) if ("ezviz".equals(de(p.packageName))) { Intent i = c.getPackageManager().getLaunchIntentForPackage(p.packageName); if (i != null) return i; } return null; }
     static String saca() { synchronized (cola) { JSONArray a = new JSONArray(); for (String x : cola) try { a.put(new JSONObject(x)); } catch (JSONException e) { } cola.clear(); return a.toString(); } }
 
     @Override public void onNotificationPosted(StatusBarNotification s) {
-        if (s == null || !es(s.getPackageName())) return;
+        String de = s == null ? null : de(s.getPackageName()); if (de == null) return;
         Notification n = s.getNotification(); if (n == null || n.extras == null || (n.flags & (Notification.FLAG_ONGOING_EVENT | Notification.FLAG_GROUP_SUMMARY)) != 0) return;
         String t = txt(n.extras, Notification.EXTRA_TITLE), c = txt(n.extras, Notification.EXTRA_BIG_TEXT); if (c.isEmpty()) c = txt(n.extras, Notification.EXTRA_TEXT); if ((t + c).isEmpty()) return;
         long h = s.getPostTime(); String k = s.getKey() + "|" + t + "|" + c;
         synchronized (cola) {
             Long u = vistos.get(k); if (u != null && h - u < 20000) return; vistos.put(k, h); while (vistos.size() > 40) vistos.remove(vistos.keySet().iterator().next());
-            try { cola.add(new JSONObject().put("t", h).put("ti", t).put("tx", c).toString()); } catch (JSONException e) { } while (cola.size() > 20) cola.poll();
+            try { cola.add(new JSONObject().put("t", h).put("a", de).put("ti", t).put("tx", c).toString()); } catch (JSONException e) { } while (cola.size() > 20) cola.poll();
         }
         Runnable r = avisa; if (r != null) new Handler(Looper.getMainLooper()).post(r);
     }
