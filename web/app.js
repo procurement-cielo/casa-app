@@ -1328,10 +1328,24 @@ async function saltaA(v, x) {
   await spSuena(d, fila);
 }
 const canal = d => { tick(1); vdYa = Date.now(); vdCh = (vdCh - 2 + d + 12) % 12 + 2; cmd(d > 0 ? 'next' : 'prev'); };
+/* Año en que salió la canción, para la fecha de la tele. Gana el más viejo entre MusicBrainz y Spotify: los remasters y recopilados traen el año de la reedición. Si no se sabe, no se inventa */
+let AN = {}, anP = ''; try { AN = JSON.parse(localStorage.getItem('casa1a') || '{}') || {}; } catch (e) { }
+const anLim = s => String(s || '').replace(/\s*[(\[](?:feat|ft|with|remaster|live|mono|stereo|.*?(?:remaster|version|edit|mix|remix|deluxe))\b.*?[)\]]/gi, '').replace(/\s[-–]\s.*(remaster|live|version|edit|mono|stereo|mix|single).*$/i, '').trim(), anArt = s => String(s || '').split(/,|;| feat| ft\.?\s/i)[0].trim();
+const anK = c => llano(anArt(c.a)) + '|' + llano(anLim(c.t));
+function anioDe(c) {
+  if (!c || !c.t || !c.a) return 0; const k = anK(c), z = AN[k]; if (z && !z.p && (z.y || Date.now() - z.t < 6048e5) || z && z.p && Date.now() - z.t < 6e5) return z.y; if (anP === k || demo) return z ? z.y : 0; anP = k; buscaAnio(c, k); return z ? z.y : 0;
+}
+async function buscaAnio(c, k) {
+  const t = anLim(c.t), a = anArt(c.a), T = llano(t), A = llano(a), tope = new Date().getFullYear(), Y = [], q = s => s.replace(/["\\]/g, ' '), va = (nt, na, d) => { const y = +String(d || '').slice(0, 4); if (y >= 1900 && y <= tope && llano(anLim(nt)) === T && na.some(x => { const n = llano(x); return n && (n === A || n.includes(A) || A.includes(n)); })) Y.push(y); };
+  const R = await Promise.allSettled([
+    fetch('https://musicbrainz.org/ws/2/recording?fmt=json&limit=50&query=' + encodeURIComponent(`recording:"${q(t)}" AND artist:"${q(a)}"`)).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }).then(j => (j.recordings || []).forEach(x => va(x.title, (x['artist-credit'] || []).map(z => z.name || (z.artist || {}).name), x['first-release-date']))),
+    spC() ? spApi('/search?type=track&limit=10&q=' + encodeURIComponent(`track:${q(t)} artist:${q(a)}`)).then(j => ((j.tracks || {}).items || []).filter(Boolean).forEach(x => va(x.name, (x.artists || []).map(z => z.name), (x.album || {}).release_date))) : Promise.reject()]);
+  AN[k] = { y: Y.length ? Math.min(...Y) : 0, t: Date.now(), ...(R[0].status === 'rejected' ? { p: 1 } : {}) };       // p: provisional, sin MusicBrainz; se vuelve a buscar en 10 minutos y no se guarda const L = Object.keys(AN); if (L.length > 600) L.sort((x, y) => AN[x].t - AN[y].t).slice(0, 150).forEach(x => delete AN[x]); try { localStorage.setItem('casa1a', JSON.stringify(Object.fromEntries(Object.entries(AN).filter(x => !x[1].p)))); } catch (e) { } if (anP === k) anP = '';
+}
 async function vidTic() {
   const cir = enCirculo(); if (act !== 'video' && !cir) { if (vdPide) vidFuera(); return; } const c = cancion(), tapa = $('ov').classList.contains('on') || $('listo').classList.contains('on') || $('alarma').classList.contains('on') || viaje || document.hidden, dice = (m, hay) => { $('vd-m').textContent = m; $('vd-m').style.fontSize = m === 'NO SIGNAL' ? '52px' : ''; $('video').classList.toggle('hay', !!hay); };
   if (!cir) vidEscala(); if (!dVd.held && Date.now() - volHold > 2500) dVd.set(M.vol); $('vd-t').textContent = $('ct2').textContent; $('vd-a').textContent = $('ca2').textContent; if (demo) return dice('Sintonizando…', true);
-  const manda = async (id, t, m) => { vidCaja(!tapa && !(cir && m && m !== 'Sintonizando…')); if (!vdPide) return {}; try { const z = JSON.parse(JSON.parse(await call('tvDi', `window.tic?tic(${JSON.stringify(id)},${t.toFixed(2)},${M.st === 'play' && !tapa},${JSON.stringify({ m, ch: vdCh, vol: M.vol, cir, ma: !cir && $('video').classList.contains('mando') })}):'{}'`)) || '{}'), q = z.toq || 0; if (q && q !== vdTq) { vdTq = q; ult = Date.now(); document.body.classList.remove('quieto'); if (act === 'video') mando(); } if (z.atr && z.atr !== vdAt) { vdAt = z.atr; vidVuelve(); } return z; } catch (e) { if (e.message === 'cerrado') vdR = ''; return {}; } };
+  const manda = async (id, t, m) => { vidCaja(!tapa && !(cir && m && m !== 'Sintonizando…')); if (!vdPide) return {}; try { const z = JSON.parse(JSON.parse(await call('tvDi', `window.tic?tic(${JSON.stringify(id)},${t.toFixed(2)},${M.st === 'play' && !tapa},${JSON.stringify({ m, y: c ? anioDe(c) : 0, ch: vdCh, vol: M.vol, cir, ma: !cir && $('video').classList.contains('mando') })}):'{}'`)) || '{}'), q = z.toq || 0; if (q && q !== vdTq) { vdTq = q; ult = Date.now(); document.body.classList.remove('quieto'); if (act === 'video') mando(); } if (z.atr && z.atr !== vdAt) { vdAt = z.atr; vidVuelve(); } return z; } catch (e) { if (e.message === 'cerrado') vdR = ''; return {}; } };
   if (!c) { vdE = null; const m = 'NO SIGNAL'; dice(m); return manda('', 0, m); }
   if (c.k !== vdK) { if (vdK && Date.now() - vdYa > 4000) vdCh = (vdCh - 1) % 12 + 2; if (!cir) setTimeout(() => vecinas(), 2500); vdK = c.k; vdE = null; vdMal = 0; }
   if (!vdE) { const m = vdF || 'Sintonizando…'; dice(m); manda('', 0, m); const e = await busca1(c); if (vdK !== c.k || (act !== 'video' && !enCirculo())) return; vdE = e; }
