@@ -836,7 +836,7 @@ async function ponLugar(n) {
 }
 
 /* ---------- Notitas ---------- */
-let NT = []; try { NT = JSON.parse(localStorage.getItem('casa1n') || '[]'); } catch (e) { }
+let NT = []; try { NT = JSON.parse(localStorage.getItem('casa1n') || '[]').filter(x => x && typeof x === 'object'); } catch (e) { }
 /* Las notitas duran 24 horas y se borran para siempre: de la tablet, de la nube y de los celulares. No van en la copia de seguridad */
 const DIA = 864e5, viva = x => Date.now() - x.t < DIA;
 if (!demo && !NT.every(viva)) { NT = NT.filter(viva); try { localStorage.setItem('casa1n', JSON.stringify(NT)); } catch (e) { } }
@@ -1216,7 +1216,7 @@ function ponYt(k) { k = String(k || '').trim(); if (k && !/^[\w.-]{30,120}$/.tes
 /* ---------- Avisos por Alexa ----------
    Alexa no deja que otra app le hable directo. Un servicio (virtualsmarthome.xyz o voicemonkey.io) da un enlace que dispara una rutina.
    Solo se abre el enlace: no se manda qué café es, ni notas, ni nombres. Los enlaces son como una llave: van aparte (casa1al), nunca en la copia de seguridad */
-const ALE = [['cafe', 'El café está listo'], ['tem', 'Se cumplió un temporizador'], ['velas', '18 minutos antes de Shabat'], ['sol', 'Cuando se pone el sol'], ['m-lle', 'Modo Llegamos a casa'], ['m-sal', 'Modo Nos vamos'], ['m-r2', 'Modo Cena'], ['m-r4', 'Modo A dormir']];
+const ALE = [['cafe', 'El café está listo'], ['tem', 'Se cumplió un temporizador'], ['velas', '18 minutos antes de Shabat'], ['sol', 'Cuando se pone el sol'], ['m-lle', 'Modo Llegamos a casa'], ['m-sal', 'Modo Nos vamos'], ['m-r2', 'Modo Cena'], ['m-r4', 'Modo A dormir'], ...((window.CASA && window.CASA.nombres) || '').split(' y ').filter(Boolean).slice(0, 2).map((n, i) => ['p-' + i, 'Abre la puerta: ' + n])];
 let AL = {}, alD = {}; try { AL = JSON.parse(localStorage.getItem('casa1al') || '{}') || {}; } catch (e) { }
 const alBien = u => { try { const x = new URL(u); return u.length < 900 && x.protocol === 'https:' && !x.username && /(^|\.)(virtualsmarthome\.xyz|voicemonkey\.io)$/.test(x.hostname); } catch (e) { return false; } };
 /* El servicio no deja leer su respuesta: se sabe si salió, no si Alexa habló */
@@ -1382,26 +1382,59 @@ function pegaAhora() {
 }
 /* Una búsqueda distinta a la de la última vez */
 function queSuena(x) { if (!x.qs || !x.qs.length) return x.q; const L = x.qs.filter(q => q !== x.ult); x.ult = L[Math.random() * L.length | 0] || x.qs[0]; return x.ult; }
-function sorpresa() {
+function sorMod() {
   const A = pegaAhora(), h = new Date().getHours(), tarde = h >= 22 || h < 7, O = ruts().filter(x => !['sor', 'sha', 'lle', 'sal', 'r4', 'dor', 'spa', 'foc', 'lim'].includes(x.id) && !x.para && x.q && !(tarde && (x.vol || 0) > volBase()) && x.id !== S.sorU), z = A.length && Math.random() < .55 && A[0][0].id !== S.sorU ? A[0] : [O[Math.random() * O.length | 0], 'Porque sí']; if (!z[0]) return null; S.sorU = z[0].id; save(); return z;
 }
 /* Por descubrir: canciones al azar de esos géneros, una por artista, sin artistas que ya hayan sonado en la casa ni canciones que ya se dieron */
 async function ponNuevas(x) {
-  if (!spC()) throw new Error('Falta entrar a Spotify, en Música.'); toast('Buscando música que no conocen…'); let dadas = []; try { dadas = JSON.parse(localStorage.getItem('casa1n') || '[]'); } catch (e) { }
+  if (!spC()) throw new Error('Falta entrar a Spotify, en Música.'); toast('Buscando música que no conocen…'); let dadas = []; try { dadas = JSON.parse(localStorage.getItem('casa1f') || '[]'); } catch (e) { }
   const con = new Set(); D.diario.forEach(z => String(z.a).split(/,|&/).forEach(a => a.trim() && con.add(llano(a.trim())))); const ya = new Set(dadas), art = new Set(), L = [], Q = baraja(x.qs && x.qs.length ? x.qs : [x.q]);
   const pide = async (q, o) => (((await spApi(`/search?type=track&limit=10&offset=${o}&q=` + encodeURIComponent(q))).tracks || {}).items || []).filter(Boolean); let error;
   for (let v = 0; v < 3 && L.length < 24; v++) {
     const P = await Promise.all([0, 1, 2, 3].map(i => pide(Q[(v * 4 + i) % Q.length], v === 2 ? i * 10 : Math.floor(Math.random() * 25) * 10).catch(e => { error = e; return []; })));
     baraja(P.flat()).forEach(c => { const A = (c.artists || []).map(a => llano(a.name)); if (!A.length || ya.has(c.uri) || art.has(A[0]) || A.some(a => con.has(a)) || (c.duration_ms && c.duration_ms < 90000)) return; art.add(A[0]); ya.add(c.uri); L.push(c.uri); });
   }
-  if (!L.length) throw error || new Error('No encontré música nueva. Prueben otra vez.'); const U = L.slice(0, 40); try { localStorage.setItem('casa1n', JSON.stringify(dadas.concat(U).slice(-600))); } catch (e) { } await spPone({ uris: U }, false);
+  if (!L.length) throw error || new Error('No encontré música nueva. Prueben otra vez.'); const U = L.slice(0, 40); try { localStorage.setItem('casa1f', JSON.stringify(dadas.concat(U).slice(-600))); } catch (e) { } await spPone({ uris: U }, false);
 }
 /* Al volver: si nadie tocó la tablet en hora y media y no suena nada, el primer toque ofrece modos. Nunca pone nada solo */
 let toqU = Date.now(), lleT = 0; function llegaron() {
-  const a = toqU, d = new Date(), h = d.getHours(); toqU = Date.now(); if (toqU - a < 54e5 || h < 10 || M.st === 'play' || tocando || B || act !== 'cuadro' || $('ov').classList.contains('on') || hayVelas()) return; const fin = d.getDay() >= 5 && h >= 17, L = ['lle', fin ? 'hou' : 'jzn', 'sor'].map(i => ruts().find(z => z.id === i)).filter(Boolean); if (!L.length) return;
-  setTimeout(() => { $('lleg').innerHTML = `<b>¿Qué ponemos?</b>${L.map(z => `<button data-l="${z.id}">${esc(z.n)}</button>`).join('')}<button aria-label="Cerrar" data-l="">×</button>`; $('lleg').hidden = false; clearTimeout(lleT); lleT = setTimeout(() => $('lleg').hidden = true, 25000); $('lleg').querySelectorAll('button').forEach(b => b.onclick = () => { tick(1); $('lleg').hidden = true; const z = L.find(y => y.id === b.dataset.l); if (z) { toast(z.n); haceRut(z); } }); }, 700);
+  const a = toqU, d = new Date(), h = d.getHours(); toqU = Date.now(); if (toqU - a < 54e5 || h < 10 || M.st === 'play' || tocando || B || act !== 'cuadro' || $('ov').classList.contains('on') || hayVelas()) return;
+  setTimeout(() => ofrece(), 700);
+}
+function ofrece(m) {
+  const fin = new Date().getDay() >= 5 && new Date().getHours() >= 17, L = [m || 'lle', fin ? 'hou' : 'jzn', 'sor'].map(i => ruts().find(z => z.id === i)).filter((z, i, A) => z && A.indexOf(z) === i); if (!L.length) return; $('lleg').innerHTML = `<b>¿Qué ponemos?</b>${L.map(z => `<button data-l="${z.id}">${esc(z.n)}</button>`).join('')}<button aria-label="Cerrar" data-l="">×</button>`; $('lleg').hidden = false; clearTimeout(lleT); lleT = setTimeout(() => $('lleg').hidden = true, 25000); $('lleg').querySelectorAll('button').forEach(b => b.onclick = () => { tick(1); $('lleg').hidden = true; const z = L.find(y => y.id === b.dataset.l); if (z) { toast(z.n); haceRut(z); } });
 }
 addEventListener('pointerdown', llegaron, true);
+/* ---------- Llavín EZVIZ ----------
+   La app de EZVIZ en esta tablet recibe el aviso de quién abrió; Casa (nativa 8) lee solo esos avisos. Nunca abre ni cierra la puerta.
+   El registro se queda en la tablet (casa1p): no va a la nube, a los celulares ni a la copia de seguridad */
+let PT = []; try { PT = JSON.parse(localStorage.getItem('casa1p') || '[]'); if (!Array.isArray(PT)) PT = []; } catch (e) { }
+const ptS = () => S.pta || (S.pta = { p: {}, dos: '' }), ptDe = f => ptS().p[f] || (ptS().p[f] = { w: '', m: '?' }), ptU = {}; let ptM = 0, holaT = 0;
+/* Qué dice el aviso: abrieron, tocan el timbre u otra cosa. Lo que suene a intento fallido o puerta mal cerrada nunca cuenta como llegada */
+function ptLee(txt) {
+  const t = llano(txt), otro = /fail|fallid|incorrect|wrong|attempt|intento|tamper|forz|left open|not closed|quedo abierta|sin cerrar|low battery|bateria baja|bajo nivel|deleted|added|eliminad|agregad|temporar(y|io) (code|passcode|codigo) (created|creado)/.test(t);
+  if (/doorbell|timbre|ringing|someone (is )?at the door/.test(t)) return { k: 'timbre' }; if (otro || !/unlock|opened|door open|abri|abierta|abierto|desbloque|entered/.test(t)) return { k: 'otro' };
+  const hay = w => w && new RegExp('(^|[^a-z0-9])' + llano(w).replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '($|[^a-z0-9])').test(t), F = firmas().filter(f => hay(ptDe(f).w || f)); return { k: 'abre', q: F.length === 1 ? F[0] : '' };
+}
+function puertaLlega() {
+  if (demo || !N || !N.puertaLee) return; let L = []; try { L = JSON.parse(N.puertaLee()); } catch (e) { } L.forEach(x => { const txt = [x.ti, x.tx].filter(Boolean).join(': '), r = ptLee(txt); PT.unshift({ t: x.t, x: txt, k: r.k, q: r.q || '' }); PT = PT.slice(0, 30); try { localStorage.setItem('casa1p', JSON.stringify(PT)); } catch (e) { } if (Date.now() - x.t < 12e4) puertaHace(r, txt); }); if ($('pt-l')) $('pt-l').innerHTML = ptLista();
+}
+window.puertaLlega = puertaLlega;
+function puertaHace(r, txt) {
+  if (r.k === 'otro') return toast(txt.slice(0, 120)); ult = Date.now(); brillo(); if (r.k === 'timbre') { campana(); return hola('Tocan el timbre', ''); }
+  const q = r.q, k = q || '-', a = ptU[k] || 0; if (Date.now() - a < 12e4) return; ptU[k] = Date.now(); const F = firmas(), otra = F.find(f => f !== q), jun = q && otra && Date.now() - (ptU[otra] || 0) < 12e5, n = q && NT.filter(viva).find(z => z.de !== q && z.t > (S.ptV && S.ptV[q] || 0));
+  hola(q ? `Hola, ${q}` : 'Abrieron la puerta', n ? (n.img ? `${n.de} te dejó un dibujo` : `${n.de}: ${n.txt.length > 90 ? n.txt.slice(0, 88) + '…' : n.txt}`) : ''); if (q) { (S.ptV || (S.ptV = {}))[q] = Date.now(); save(); avisaAlexa('p-' + F.indexOf(q)); }
+  const m = jun && ptS().dos ? ptS().dos : q ? ptDe(q).m : '?', h = new Date().getHours(); if (!m || hayVelas() || M.st === 'play' || tocando || B || CAL) return; const solo = m !== '?' && h >= 7 && h < 22;       // de noche ofrece, no suena sola
+  if (!solo) return setTimeout(() => { if (act === 'cuadro' && M.st !== 'play') ofrece(m === '?' ? null : m); }, 6500); if (Date.now() - ptM < 18e5 && !jun) return; ptM = Date.now(); const z = ruts().find(x => x.id === m); if (z) setTimeout(() => haceRut(z, true), 2500);
+}
+function hola(a, b) { clearTimeout(holaT); $('hola').innerHTML = `<div><h1>${esc(a)}</h1>${b ? `<p>${esc(b)}</p>` : ''}</div>`; $('hola').hidden = false; $('hola').onclick = () => { clearTimeout(holaT); $('hola').hidden = true; }; holaT = setTimeout(() => $('hola').hidden = true, b ? 11000 : 6000); }
+const ptLista = () => PT.length ? PT.slice(0, 12).map(z => `<div class="ptf"><b>${new Date(z.t).toLocaleString('es-CR', { weekday: 'short', hour: 'numeric', minute: '2-digit' })}</b><span>${esc(z.x)}</span><small>${z.k === 'abre' ? (z.q ? esc(z.q) : 'No sé quién') : z.k === 'timbre' ? 'Timbre' : 'Aviso'}</small></div>`).join('') : '<p style="color:var(--gr)">Todavía no llega ningún aviso. Abran la puerta una vez para probar.</p>';
+function puerta() {
+  const e = demo ? 'listo' : N && N.puertaEs ? N.puertaEs() : 'vieja', op = v => [['', 'Solo saludar'], ['?', 'Saludar y ofrecer modos'], ...ruts().filter(x => !x.para).map(x => [x.id, 'Poner: ' + x.n])].map(z => `<option value="${esc(z[0])}" ${z[0] === v ? 'selected' : ''}>${esc(z[1])}</option>`).join('');
+  if (e !== 'listo') { const T = { vieja: ['Falta la versión 8 de Casa', 'Hay que instalarla una vez encima de esta, con el archivo que está en el chat.', ''], app: ['Falta la app de EZVIZ', 'Instálenla en esta tablet, entren con su cuenta y dejen encendidos los avisos del llavín.', 'Buscar EZVIZ'], permiso: ['Falta un permiso', 'Android abre una lista: enciendan "Casa: avisos del llavín". Casa solo mira los avisos de EZVIZ; los demás los descarta.', 'Abrir la lista'] }[e]; hoja(`<h2>${T[0]}</h2><p style="font-size:20px">${T[1]}</p><div class="row"><button id="no" class="x">Cerrar</button>${T[2] ? `<button id="pt-r" class="x">Ya está</button><button id="si" class="go x">${T[2]}</button>` : ''}</div>`); $('no').onclick = cerrar; if ($('pt-r')) $('pt-r').onclick = () => { tick(1); puerta(); }; if ($('si')) $('si').onclick = () => { tick(1); e === 'app' ? N.puertaApp() : N.puertaPide(); }; return; }
+  const F = firmas(); hoja(`<h2>Llavín</h2>${F.map((f, i) => `<div class="row"><label class="x">${esc(f)}, como sale en el aviso<input id="pt-w${i}" maxlength="40" placeholder="${esc(f)}" value="${esc(ptDe(f).w)}"></label><label class="x">Cuando llega<select id="pt-m${i}">${op(ptDe(f).m)}</select></label></div>`).join('')}${F.length > 1 ? `<label>Si llegan los dos en menos de 20 minutos<select id="pt-d"><option value="">Lo mismo de cada quien</option>${op(ptS().dos).replace(/<option value="".*?<\/option><option value="\?".*?<\/option>/, '')}</select></label>` : ''}<p style="color:var(--gr)">Solo pone música si no suena nada, de 7 a. m. a 10 p. m. A otras horas la ofrece. Con las velas de Shabat encendidas, solo saluda.</p><h2 style="font-size:20px">Últimos avisos</h2><div id="pt-l">${ptLista()}</div><div class="row"><button id="pt-b" class="x">Borrar el registro</button><button id="no" class="x">Cancelar</button><button id="si" class="go x">Guardar</button></div>`);
+  $('no').onclick = cerrar; $('pt-b').onclick = () => { tick(1); PT = []; localStorage.removeItem('casa1p'); $('pt-l').innerHTML = ptLista(); }; $('si').onclick = () => { F.forEach((f, i) => { ptS().p[f] = { w: $('pt-w' + i).value.trim(), m: $('pt-m' + i).value }; }); if ($('pt-d')) ptS().dos = $('pt-d').value; save(); tick(1); cerrar(); toast('Listo.'); };
+}
 /* Apagado: baja de a poco, pausa y deja el volumen como estaba, para que la próxima canción no salga muda */
 let apaH = 0; function apagaSola() {
   if (demo || !S.apaga || Date.now() < S.apaga || apaH) return; const tarde = Date.now() - S.apaga > 6e5; S.apaga = 0; save(); if (tarde || M.st !== 'play' || vinilo() || CAL) return; const v0 = M.vol, k0 = v0; let v = v0;
@@ -1409,7 +1442,7 @@ let apaH = 0; function apagaSola() {
 }
 const diceRut = x => [x.para ? 'pausa la música' : x.di || x.q, x.vol != null ? 'volumen ' + x.vol : '', x.sub != null ? 'sub ' + x.sub : '', x.fin && !x.di ? `se apaga a los ${x.fin} min` : '', x.h ? `${x.h}, ${DIAS[x.d || 0].toLowerCase()}` : ''].filter(Boolean).join(' · ');
 async function haceRut(x, sola) {
-  if (x.id === 'sor') { const z = sorpresa(); if (!z) return; toast(`${z[1]}: ${z[0].n}`); return haceRut(z[0], sola); }
+  if (x.id === 'sor') { const z = sorMod(); if (!z) return; toast(`${z[1]}: ${z[0].n}`); return haceRut(z[0], sola); }
   const mal = [], va = async f => { try { await f(); } catch (e) { mal.push(e.message === 'sin app' ? 'En la tablet, esto hace todo.' : e.message); } }; S.luz = x.luz ? { v: x.luz, t: Date.now() } : null; save(); brillo(); const suenaYa = M.st === 'play'; if (!sola || !suenaYa) avisaAlexa('m-' + x.id);
   if (x.para) { S.apaga = 0; if (suenaYa) await va(() => cmd('pause')); }
   else if (!(sola && suenaYa)) { if (x.vol != null) await va(async () => { M.vol = x.vol; volHold = Date.now(); dVol.set(x.vol); await wi('setPlayerCmd:vol:' + x.vol); }); if (x.q) await va(() => x.des ? ponNuevas(x) : ponBusqueda(queSuena(x), 'playlist')); S.apaga = x.fin ? Date.now() + x.fin * 60000 : 0; save(); }
@@ -1468,7 +1501,7 @@ function visitas(on) {
 /* ---------- Latido de estas funciones y datos de ejemplo ---------- */
 function cadaSegundo(n) {
   if (n % 10 === 0) { avisoCafe(); venceN(); celLate(); }
-  const ya = S.timers.filter(t => t.fin <= Date.now()); if (ya.length) suenaTem(ya); if (S.timers.length || n % 20 === 0) rTem(); if (n % 20 === 0) alexaHoras(); if (n % 5 === 0) apagaSola(); anota(); if (S.lugar && Date.now() - climaT > (clima ? 10 : 5) * 60000) traeClima();
+  const ya = S.timers.filter(t => t.fin <= Date.now()); if (ya.length) suenaTem(ya); if (S.timers.length || n % 20 === 0) rTem(); if (n % 20 === 0) alexaHoras(); if (n % 5 === 0) { apagaSola(); puertaLlega(); } anota(); if (S.lugar && Date.now() - climaT > (clima ? 10 : 5) * 60000) traeClima();
 }
 function ejemplos() {
   if (!demo) return; const dia = 864e5, a = Date.now(); S = Object.assign(S, { timers: [{ id: 'e', n: 'Arroz', fin: a + 754000 }], pedidos: ['Canción de ejemplo, Artista'], vis: false }); S.bags[0].gr = S.bags[0].gr == null ? 92 : S.bags[0].gr; W.forEach((v, i) => { if (/^e/.test(v.id)) v.hay = i < 2; });
@@ -1492,7 +1525,7 @@ function ajustes() {
   const chk = (id, t, v) => `<button id="${id}" aria-pressed="${v}" class="x">${t}: ${v ? 'sí' : 'no'}</button>`;
   hoja(`<h2>Ajustes</h2>${N ? `<label>Dirección del WiiM<input id="s-ip" inputmode="decimal" placeholder="192.168.0.20" value="${esc(S.ip)}"></label><div class="row"><button id="s-b" class="x">Buscar WiiM</button><button id="k1" class="x">Clave de Claude: ${N.hasKey('claude') ? 'puesta' : 'falta'}</button><button id="k2" class="x">Clave de AudD: ${N.hasKey('audd') ? 'puesta' : 'falta'}</button></div>` : '<p>La conexión al WiiM, las claves y el Wi-Fi se ponen en la app de la tablet.</p>'}
   ${N ? `<div class="row"><label class="x">Otra red para el QR<input id="s-w" placeholder="${window.WIFI ? 'Usando el QR que ya tiene la app' : ''}" autocomplete="off" value="${esc(S.wifi ? S.wifi.n : '')}"></label><label class="x">Contraseña de la red<input id="s-p" type="password" autocomplete="off" value="${esc(S.wifi ? S.wifi.p : '')}"></label></div>` : ''}
-  <div class="row">${chk('s-s', 'Clic al girar', S.sound)}${!N || N.hasVib() ? `<button id="s-vb" class="x">Vibración: ${(VIB[S.vib] || VIB[2])[0]}</button>` : ''}${N ? chk('s-a', 'Reconocer vinilos solo', S.autoId) : ''}${chk('s-fr', 'Letra bajo la carátula', S.frase)}${N && N.tvAbre ? chk('s-ta', 'Abrir la tele al poner música', S.telA) : ''}${chk('s-ga', 'Notitas en el cuadro', S.gal !== false)}${chk('s-ve', 'Velas de Shabat', S.velas !== false)}<button id="s-vp" class="x">Ver las velas ahora</button>${N && N.subAbre ? chk('s-sm', 'Subwoofer por modo', S.subPM !== false) : ''}<button id="s-re" class="x">Revisar que todo funcione</button><button id="s-vo" class="x">Volumen de los parlantes</button><button id="s-al" class="x">Avisos por Alexa</button><button id="s-de" class="x">Parlantes despiertos</button><button id="s-ge" class="x">Clave de Gemini: ${gKey() ? 'puesta' : 'falta'}</button><button id="s-yt" class="x">Clave de YouTube: ${yKey() ? 'puesta' : 'opcional'}</button>${N && N.oye ? chk('s-r', 'Líneas al ritmo', S.ritmo) + '<button id="s-so" class="x">Entrenar los sonidos</button>' : ''}<button id="s-i" class="x">Volver al cuadro: ${S.idle} min</button></div>
+  <div class="row">${chk('s-s', 'Clic al girar', S.sound)}${!N || N.hasVib() ? `<button id="s-vb" class="x">Vibración: ${(VIB[S.vib] || VIB[2])[0]}</button>` : ''}${N ? chk('s-a', 'Reconocer vinilos solo', S.autoId) : ''}${chk('s-fr', 'Letra bajo la carátula', S.frase)}${N && N.tvAbre ? chk('s-ta', 'Abrir la tele al poner música', S.telA) : ''}${chk('s-ga', 'Notitas en el cuadro', S.gal !== false)}${chk('s-ve', 'Velas de Shabat', S.velas !== false)}<button id="s-vp" class="x">Ver las velas ahora</button>${N && N.subAbre ? chk('s-sm', 'Subwoofer por modo', S.subPM !== false) : ''}<button id="s-re" class="x">Revisar que todo funcione</button><button id="s-vo" class="x">Volumen de los parlantes</button><button id="s-al" class="x">Avisos por Alexa</button><button id="s-pt" class="x">Llavín</button><button id="s-de" class="x">Parlantes despiertos</button><button id="s-ge" class="x">Clave de Gemini: ${gKey() ? 'puesta' : 'falta'}</button><button id="s-yt" class="x">Clave de YouTube: ${yKey() ? 'puesta' : 'opcional'}</button>${N && N.oye ? chk('s-r', 'Líneas al ritmo', S.ritmo) + '<button id="s-so" class="x">Entrenar los sonidos</button>' : ''}<button id="s-i" class="x">Volver al cuadro: ${S.idle} min</button></div>
   <div class="row"><label class="x">Lugar para el clima${climaE ? ' (' + climaE + ')' : ''}<input id="s-l" maxlength="60" placeholder="Ej.: Escazú" value="${esc(S.lugar ? S.lugar.n : '')}"></label><label class="x">Lo que no comemos (para las recetas)<input id="s-no" maxlength="120" value="${esc(S.no)}"></label></div>
   ${N ? `<p>${N.hasVib() ? 'Esta tablet tiene motor de vibración.' : 'Esta tablet no tiene motor de vibración: el clic lo reemplaza.'}</p>` : ''}${N && N.version ? `<button id="s-v">Versión ${N.version()}. Buscar actualización</button>` : ''}<button id="no" class="go">Listo</button>`);
   if ($('s-v')) $('s-v').onclick = async () => { leer(); toast('Buscando…'); try { const r = await call('actualizar'); if (hayNueva || /lista/.test(r)) { toast('Instalando la versión nueva…'); hayNueva = false; save(); await pausa(700); return N.aplicar(); } toast(r); } catch (e) { toast(e.message); } };
@@ -1502,7 +1535,7 @@ function ajustes() {
   $('s-ve').onclick = () => { S.velas = S.velas === false; tick(1); leer(); rVelas(); ajustes(); }; $('s-vp').onclick = () => { leer(); tick(1); cerrar(); velP = Date.now(); rVelas(); ir('cuadro'); };
   $('s-ga').onclick = () => { S.gal = S.gal === false; tick(1); leer(); ajustes(); };
   if ($('s-ta')) $('s-ta').onclick = () => { S.telA = !S.telA; tick(1); leer(); ajustes(); }; if ($('s-fr')) $('s-fr').onclick = () => { S.frase = !S.frase; tick(1); leer(); ajustes(); }; if ($('s-vo')) $('s-vo').onclick = () => { leer(); tick(1); volumenes(); }; if ($('s-de')) $('s-de').onclick = () => { leer(); tick(1); parlantes(); };
-  if ($('s-sm')) $('s-sm').onclick = () => { S.subPM = S.subPM === false; tick(1); leer(); ajustes(); }; $('s-re').onclick = () => { leer(); tick(1); revisa(); }; $('s-al').onclick = () => { leer(); tick(1); alexa(); }; $('s-yt') && ($('s-yt').onclick = () => { leer(); tick(1); pideYt(); });
+  if ($('s-sm')) $('s-sm').onclick = () => { S.subPM = S.subPM === false; tick(1); leer(); ajustes(); }; $('s-re').onclick = () => { leer(); tick(1); revisa(); }; $('s-pt').onclick = () => { leer(); tick(1); puerta(); }; $('s-al').onclick = () => { leer(); tick(1); alexa(); }; $('s-yt') && ($('s-yt').onclick = () => { leer(); tick(1); pideYt(); });
   $('s-ge').onclick = () => { leer(); tick(1); pideClave(); };
   if ($('s-so')) $('s-so').onclick = () => { leer(); tick(1); sonidos(); };
   if ($('s-r')) $('s-r').onclick = () => { S.ritmo = !S.ritmo; oido.falla = false; tick(1); leer(); atiende(); ajustes(); };

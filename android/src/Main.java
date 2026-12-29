@@ -19,7 +19,7 @@ import org.json.*;
 
 public class Main extends Activity {
     static final String ORIGEN = "https://casa.local/";
-    static final int NATIVA = 7;   // subir solo cuando cambia el código Java
+    static final int NATIVA = 8;   // subir solo cuando cambia el código Java
     static final String ACTUALIZA = "https://raw.githubusercontent.com/procurement-cielo/casa-app/main/web/";
     final Handler reloj = new Handler(Looper.getMainLooper()); volatile Ota ota;
     WebView w; Vibrator vib; SharedPreferences prefs;
@@ -65,10 +65,11 @@ public class Main extends Activity {
                 } });
             }
         });
-        marco = new FrameLayout(this); marco.setBackgroundColor(Color.rgb(11, 10, 8)); marco.addView(w, new FrameLayout.LayoutParams(-1, -1)); setContentView(marco); cargar(); mira(getIntent());
+        marco = new FrameLayout(this); marco.setBackgroundColor(Color.rgb(11, 10, 8)); marco.addView(w, new FrameLayout.LayoutParams(-1, -1)); setContentView(marco); cargar(); mira(getIntent()); Puerta.avisa = avPuerta; Puerta.retoma(this);
         reloj.postDelayed(new Runnable() { public void run() { revisar(null); reloj.postDelayed(this, 5 * 60000); } }, 20000);
     }
 
+    final Runnable avPuerta = new Runnable() { public void run() { if (w != null) w.evaluateJavascript("window.puertaLlega && puertaLlega()", null); } };
     final Runnable vigila = new Runnable() { public void run() { if (ota.revertir()) cargar(); } };
     void cargar() { tvCierra(); reloj.removeCallbacks(vigila); reloj.postDelayed(vigila, 30000); w.clearCache(true); w.loadUrl(ORIGEN + "index.html"); }
     void revisar(final String id) { nube.execute(new Runnable() { public void run() {
@@ -110,7 +111,7 @@ public class Main extends Activity {
     @Override public void onBackPressed() { }
     @Override protected void onPause() { super.onPause(); w.onPause(); if (tv != null) tv.onPause(); }
     @Override protected void onResume() { super.onResume(); w.onResume(); if (tv != null) tv.onResume(); }
-    @Override protected void onDestroy() { blue.shutdownNow(); sub.cierra(); reloj.removeCallbacksAndMessages(null); wiim.shutdownNow(); nube.shutdownNow(); tvCierra(); w.destroy(); super.onDestroy(); }
+    @Override protected void onDestroy() { if (Puerta.avisa == avPuerta) Puerta.avisa = null; blue.shutdownNow(); sub.cierra(); reloj.removeCallbacksAndMessages(null); wiim.shutdownNow(); nube.shutdownNow(); tvCierra(); w.destroy(); super.onDestroy(); }
 
     void cb(final String id, final boolean ok, final String t) {
         final String js = "natCb(" + JSONObject.quote(id) + "," + ok + "," + JSONObject.quote(t == null ? "Error" : t).replace("\u2028", " ").replace("\u2029", " ") + ")";
@@ -141,6 +142,11 @@ public class Main extends Activity {
         @JavascriptInterface public String vuelta() { String v = vuelta; vuelta = ""; return v; }
         /** Abre la app de Spotify si está instalada. */
         @JavascriptInterface public boolean abre() { final Intent i = getPackageManager().getLaunchIntentForPackage("com.spotify.music"); if (i == null) return false; runOnUiThread(new Runnable() { public void run() { startActivity(i); } }); return true; }
+        /** Llavín: "listo", "permiso" (falta dejar leer avisos) o "app" (falta instalar EZVIZ). */
+        @JavascriptInterface public String puertaEs() { return getPackageManager().getLaunchIntentForPackage(Puerta.APP) == null ? "app" : Puerta.permiso(Main.this) ? "listo" : "permiso"; }
+        @JavascriptInterface public String puertaLee() { return Puerta.saca(); }
+        @JavascriptInterface public void puertaPide() { runOnUiThread(new Runnable() { public void run() { try { startActivity(new Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS")); } catch (Exception e) { } } }); }
+        @JavascriptInterface public boolean puertaApp() { Intent a = getPackageManager().getLaunchIntentForPackage(Puerta.APP); final Intent i = a != null ? a : new Intent(Intent.ACTION_VIEW, android.net.Uri.parse("market://details?id=" + Puerta.APP)); runOnUiThread(new Runnable() { public void run() { try { startActivity(i); } catch (Exception e) { } } }); return a != null; }
         /** Lista de canciones de un álbum (catálogo público de iTunes). Solo acepta un número. */
         @JavascriptInterface public void disco(String id, final String album) { corre(nube, id, new Tarea() { public String run() throws Exception {
             if (!album.matches("\\d{3,15}")) throw new IOException("Álbum inválido.");
